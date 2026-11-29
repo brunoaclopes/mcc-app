@@ -35,8 +35,8 @@ Each app has its own version in its build file; the release tag names the releas
 
 | What | Where | Example |
 |---|---|---|
-| Machine app | `app/build.gradle.kts`: `versionName`, `versionCode` | 1.7.2, 14 |
-| Phone app | `phone/build.gradle.kts`: `versionName`, `versionCode` | 0.10.2, 25 |
+| Machine app | `app/build.gradle.kts`: `versionName`, `versionCode` | 1.7.3, 15 |
+| Phone app | `phone/build.gradle.kts`: `versionName`, `versionCode` | 0.10.3, 26 |
 | Server | `server/app.py`: `VERSION` | 2.0.0 |
 | Release | the git tag | `v0.7.0` |
 

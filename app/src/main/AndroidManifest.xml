@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <!-- standby: turn the screen off and on like the stock app (granted to platform-signed system apps) -->
     <uses-permission android:name="android.permission.DEVICE_POWER" />
+    <!-- BootReceiver: opens the app when the tablet starts (Settings switch) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:label="Monsieur Cuisine"
@@ -36,5 +38,10 @@
         </activity>
 
         <service android:name=".MachineService" android:exported="false" />
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

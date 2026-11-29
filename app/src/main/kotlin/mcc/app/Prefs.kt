@@ -19,6 +19,10 @@ class Prefs(context: Context) {
     var longRuns: Boolean
         get() = sp.getBoolean("longRuns", false)
         set(v) = sp.edit().putBoolean("longRuns", v).apply()
+    /** Open the app when the tablet starts (BootReceiver); the Home button keeps opening the chosen launcher. */
+    var openAtBoot: Boolean
+        get() = sp.getBoolean("openAtBoot", true)
+        set(v) = sp.edit().putBoolean("openAtBoot", v).apply()
     /** Also list the official recipes of the Monsieur Cuisine website (RecipeStore). Off until the user turns it on. */
     var onlineRecipes: Boolean
         get() = sp.getBoolean("onlineRecipes", false)

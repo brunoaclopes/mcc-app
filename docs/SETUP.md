@@ -70,6 +70,10 @@ If the stock app's machine service starts again, for example after a reboot, mcc
 Settings screen. To go back, pick the stock app there again, or uninstall mcc-app
 (`adb uninstall mcc.app`). The stock app itself is never modified.
 
+**Open at startup** (Settings → Machine, on by default): mcc-app opens by itself about 5 s after the tablet starts,
+so it lands on top of other apps that open at boot. This works with any launcher as the home screen: the Home button
+keeps opening the launcher, and the app stays one tap away.
+
 ## 4. First run
 
 1. The app opens **locked**. Tap **Unlock** (top right) and confirm.
