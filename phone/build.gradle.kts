@@ -34,8 +34,8 @@ android {
         applicationId = "io.github.brunoaclopes.mcc.phone"
         minSdk = 29
         targetSdk = 36
-        versionCode = 25
-        versionName = "0.10.2"
+        versionCode = 26
+        versionName = "0.10.3"
         // test releases (tags vX.Y.Z-test.N) add "-test.N"; the versionCode stays, so the final release installs over it
         versionNameSuffix = providers.gradleProperty("mccVersionSuffix").orNull
     }

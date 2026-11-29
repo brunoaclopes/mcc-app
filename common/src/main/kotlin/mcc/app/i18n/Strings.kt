@@ -74,6 +74,7 @@ abstract class Strings {
     abstract val standbyTitle: String; abstract fun standbyBody(s: Int): String; abstract val standbyNow: String
     abstract val lightSound: String; abstract val soundSetting: String; abstract val soundOff: String; abstract val soundQuiet: String; abstract val soundNormal: String
     abstract val ledAnimSetting: String; abstract val ledAnimHelp: String; abstract val ledBrightness: String
+    abstract val bootSetting: String; abstract val bootHelp: String
     abstract val standbySetting: String; abstract val standbyHelp: String; abstract val standbyAfter: String
     abstract val turbo: String
     abstract val emptyBowlTitle: String; abstract val emptyBowlBody: String; abstract val emptyBowlOk: String; abstract val emptyBowlSaved: String
@@ -287,6 +288,8 @@ object En : Strings() {
     override val ledAnimSetting = "Animated light ring"
     override val ledAnimHelp = "The ring follows the blade speed and the heat, fills green while you weigh and plays a rainbow when a recipe ends. Off: the original plain colours."
     override val ledBrightness = "Ring brightness"
+    override val bootSetting = "Open at startup"
+    override val bootHelp = "Opens this app when the tablet starts. The Home button still opens the launcher chosen in Android's settings."
     override val standbySetting = "Standby when idle"
     override val standbyHelp = "The screen turns off and the controls lock when nothing runs. The lid, the scale, the knob or the power button wake it."
     override val standbyAfter = "After"
@@ -357,7 +360,7 @@ object En : Strings() {
     override val aiTweakMine = "Saved over your recipe"
     override fun stepsTab(n: Int) = "Steps · $n"
     override val moulinexSetting = "Moulinex Companion recipes"
-    override val moulinexHelp = "Also lists the recipes of the Moulinex website for its Companion (about 1300, in Portuguese), converted for this machine when you open one: blades, accessories and programs become this machine's. Check each step before you start it."
+    override val moulinexHelp = "Also lists the recipes of the Moulinex website for its Companion (about 500, in Portuguese), converted for this machine when you open one: blades, accessories and programs become this machine's. Check each step before you start it."
     override val moulinexUnreachable = "Moulinex unreachable, offline copy"
     override val searchHint = "Search recipes, tags or ingredients (chicken, rice)"; override val syncing = "Syncing recipes…"; override val all = "All"
     override val noRecipes = "No recipes yet.\nSet the recipe server in Settings."
@@ -592,6 +595,8 @@ object Pt : Strings() {
     override val standbyTitle = "Repouso"
     override fun standbyBody(s: Int) = "Sem utilização há algum tempo. O ecrã desliga-se em $s s e os comandos ficam bloqueados. Toque em qualquer lado para continuar."
     override val standbyNow = "Desligar já"
+    override val bootSetting = "Abrir ao ligar"
+    override val bootHelp = "Abre esta app quando o tablet liga. O botão Início continua a abrir o ecrã inicial escolhido nas definições do Android."
     override val standbySetting = "Repouso automático"
     override val standbyHelp = "O ecrã desliga-se e os comandos bloqueiam quando nada está a funcionar. A tampa, a balança, o botão rotativo ou o botão de ligar acordam-no."
     override val standbyAfter = "Depois de"
@@ -662,7 +667,7 @@ object Pt : Strings() {
     override val aiTweakMine = "Guardada por cima da sua receita"
     override fun stepsTab(n: Int) = "Passos · $n"
     override val moulinexSetting = "Receitas Moulinex Companion"
-    override val moulinexHelp = "Mostra também as receitas do site Moulinex para a Companion (cerca de 1300), convertidas para esta máquina quando abre uma: lâminas, acessórios e programas passam a ser os desta máquina. Verifique cada passo antes de o iniciar."
+    override val moulinexHelp = "Mostra também as receitas do site Moulinex para a Companion (cerca de 500), convertidas para esta máquina quando abre uma: lâminas, acessórios e programas passam a ser os desta máquina. Verifique cada passo antes de o iniciar."
     override val moulinexUnreachable = "Moulinex indisponível, cópia local"
     override val searchHint = "Procurar receitas, etiquetas ou ingredientes (frango, arroz)"; override val syncing = "A sincronizar receitas…"; override val all = "Todas"
     override val noRecipes = "Ainda não há receitas.\nIndique o servidor de receitas nas Definições."

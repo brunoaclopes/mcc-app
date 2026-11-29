@@ -71,6 +71,7 @@ without the stock cooking app.
   a Quick Settings tile. Works on phones without Google services and adapts to foldables.
 - **The RGB LED** shows the state (idle, running, heating, done, error), as in the stock app.
 - **Day and night looks** (Auto follows sunrise and sunset), **English and European Portuguese**.
+- **Opens at startup** (on by default), while the Home button keeps opening the launcher you chose.
 - Fast on the 2015-era tablet: 1–6 % CPU at idle, a fixed 100 ms machine loop.
 
 ## Safety model, in short
