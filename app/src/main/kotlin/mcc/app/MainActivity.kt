@@ -705,11 +705,11 @@ class MainActivity : Activity(), AppUi {
             if (event?.repeatCount ?: 0 > 0) return true // holding the wheel down is one press
             play(if (press) Sounds.Cue.TAP else Sounds.Cue.KNOB) // a soft detent click per step, a tap per press
             if (runOverlay.isShown()) {
-                // over the running view a press pauses (it only ever stops things); turning does nothing
+                // over the running view a press pauses (it only ever stops things); turning changes the time left
                 if (press) {
                     val s = service
                     if (MachineService.runnerState?.phase == RecipeRunner.Phase.RUNNING) s?.recipePause() else s?.pauseManual("knob")
-                }
+                } else runOverlay.onKnob(keyCode)
                 return true
             }
             if (screens[current]?.onKnob(keyCode) == true) return true

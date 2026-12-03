@@ -50,7 +50,22 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
         val event: Event? = null,
         /** °C the step is still heating towards after its time ran out, or null. */
         val heatingTo: Int? = null,
+        /** Whole time of the machine step, with what the user added or took off ([adjustTime]); null if not a machine step. */
+        val totalMillis: Long? = null,
+        /** What the user added to the machine step (negative: took off); 0 when it runs as the recipe says. */
+        val addedMillis: Long = 0,
     )
+
+    /** What [adjustTime] did. */
+    enum class Retime {
+        CHANGED,
+        /** Changed up to the step's longest allowed time, or already there. */
+        AT_MAX,
+        /** Changed down to [MIN_STEP_MILLIS], or already there. */
+        AT_MIN,
+        /** Not a machine step, finished, or still heating up after its time ran out. */
+        NOT_ALLOWED,
+    }
 
     companion object {
         /** Length of one heat extension. */
@@ -68,6 +83,9 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
 
         /** How long the weight must sit at the amount before a hands-free weigh step moves on. */
         const val AUTO_WEIGH_MILLIS = 2_500L
+
+        /** The shortest time left that taking time off a machine step goes down to. */
+        const val MIN_STEP_MILLIS = 10_000L
 
         fun reached(targetC: Int, f: RxFrame?): Boolean = f != null && (f.aboveTarget || f.temperatureStepC >= minOf(targetC, 95))
     }
@@ -93,6 +111,8 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
     private var heatWaited = 0L
     private var message: String? = null
     private var event: Event? = null
+    /** Net time the user added to (or took off) the current machine step. */
+    private var addedMillis = 0L
 
     init { enterStep(0, nowMillis = 0) }
 
@@ -133,6 +153,101 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
         machine.stop(nowMillis)
         phase = Phase.PAUSED
         message = "paused"; event = Event.Paused
+    }
+
+    /**
+     * Adds time to the current machine step, or takes it off ([deltaMillis] < 0), before it starts, while it runs (the
+     * machine keeps going) or while paused. Time is added at the end of the step and taken off from the end, never
+     * below [MIN_STEP_MILLIS] left, and never past what the machine allows for a run. Going to another step drops it.
+     */
+    fun adjustTime(deltaMillis: Long, nowMillis: Long): Retime {
+        val step = currentStep as? Step.Machine ?: return Retime.NOT_ALLOWED
+        if (phase == Phase.DONE || heatWaiting || deltaMillis == 0L) return Retime.NOT_ALLOWED
+        val snap = machine.snapshot(nowMillis)
+        val running = phase == Phase.RUNNING
+        if (running && !snap.running) return Retime.NOT_ALLOWED // it just stopped: the next tick deals with it
+        if (plan.isEmpty()) plan = MachinePlan.expand(step)
+        val current = plan[segmentIndex]
+        val currentLeft = currentLeft(snap)
+        // what is left of the step, segment by segment, from the current one on
+        val rest = (listOf(current.copy(durationMillis = currentLeft)) + plan.drop(segmentIndex + 1)).toMutableList()
+        val total = rest.sumOf { it.durationMillis }
+        var result = Retime.CHANGED
+        if (deltaMillis > 0) {
+            if (step.mode == Mode.ROAST) {
+                // more of the stock stir/heat cycle, within the limit of one roasting run
+                val temp = rest.last().temperatureC
+                val room = machine.maxDurationFor(RunRequest(1, temp, 1, mode = RunMode.ROAST)) - total
+                val add = minOf(deltaMillis, room)
+                if (add < deltaMillis) result = Retime.AT_MAX
+                if (add <= 0) return Retime.AT_MAX
+                rest += MachinePlan.roast(add, temp)
+            } else {
+                val last = rest.lastIndex
+                // a running segment counts the time it has already run
+                val used = if (last == 0 && running) snap.elapsedMillis else 0L
+                val room = machine.maxDurationFor(rest[last]) - used - rest[last].durationMillis
+                val add = minOf(deltaMillis, room)
+                if (add < deltaMillis) result = Retime.AT_MAX
+                if (add <= 0) return Retime.AT_MAX
+                rest[last] = rest[last].copy(durationMillis = rest[last].durationMillis + add)
+            }
+        } else {
+            val target = maxOf(total + deltaMillis, MIN_STEP_MILLIS)
+            if (target > total + deltaMillis) result = Retime.AT_MIN
+            if (target >= total) return Retime.AT_MIN
+            var cut = total - target
+            for (i in rest.lastIndex downTo 0) {
+                val d = rest[i].durationMillis
+                if (i > 0 && d <= cut) { rest.removeAt(i); cut -= d } else { rest[i] = rest[i].copy(durationMillis = d - cut); cut = 0 }
+                if (cut == 0L) break
+            }
+        }
+        val newLeft = rest[0].durationMillis
+        if (!applyCurrentLeft(currentLeft, newLeft, running, nowMillis)) return Retime.AT_MAX
+        // the plan keeps each segment's whole length, with the change
+        plan = plan.take(segmentIndex) + current.copy(durationMillis = current.durationMillis + newLeft - currentLeft) + rest.drop(1)
+        addedMillis += rest.sumOf { it.durationMillis } - total
+        return result
+    }
+
+    /** What is left of the current segment: the running request, the paused remainder, or its whole length. */
+    private fun currentLeft(snap: mcc.machine.MachineSnapshot): Long = when {
+        phase == Phase.RUNNING -> snap.remainingMillis
+        resumeMillis != null -> resumeMillis!!
+        else -> plan[segmentIndex].durationMillis
+    }
+
+    /** Gives the current segment [newLeft] to go: the machine changes the running request in place. */
+    private fun applyCurrentLeft(currentLeft: Long, newLeft: Long, running: Boolean, nowMillis: Long): Boolean {
+        if (newLeft == currentLeft) return true
+        when {
+            running -> { if (machine.retime(newLeft, nowMillis) !is StartResult.Started) return false; lastSegmentRemaining = newLeft }
+            resumeMillis != null -> resumeMillis = newLeft
+        }
+        return true
+    }
+
+    /**
+     * Puts the current machine step back to the recipe's time: the recipe's segments after the current one, and the
+     * current one without the time added to or taken off it (at least a second left once it has run a while).
+     */
+    fun resetTime(nowMillis: Long): Retime {
+        val step = currentStep as? Step.Machine ?: return Retime.NOT_ALLOWED
+        if (addedMillis == 0L || phase == Phase.DONE || heatWaiting) return Retime.NOT_ALLOWED
+        val snap = machine.snapshot(nowMillis)
+        val running = phase == Phase.RUNNING
+        if (running && !snap.running) return Retime.NOT_ALLOWED
+        val orig = MachinePlan.expand(step)
+        if (plan.isEmpty()) plan = orig
+        val k = segmentIndex
+        val left = currentLeft(snap)
+        val own = orig.getOrNull(k) ?: plan[k] // an extra roast cycle: let it finish, nothing after it
+        val newLeft = (left - (plan[k].durationMillis - own.durationMillis)).coerceAtLeast(1_000)
+        if (!applyCurrentLeft(left, newLeft, running, nowMillis)) return Retime.AT_MAX
+        plan = plan.take(k) + own + orig.drop(k + 1)
+        addedMillis = 0
+        return Retime.CHANGED
     }
 
     /** Call after every machine controller tick. */
@@ -264,6 +379,8 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
             message = message,
             event = event,
             heatingTo = if (heatWaiting) plan.getOrNull(segmentIndex)?.temperatureC else null,
+            totalMillis = if (step is Step.Machine) step.segments.sumOf { it.seconds } * 1000L + addedMillis else null,
+            addedMillis = addedMillis,
         )
     }
 
@@ -293,6 +410,7 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
         segmentIndex = 0
         resumeMillis = null
         heatWaiting = false; heatWaited = 0; weighHeldSince = null
+        addedMillis = 0
         if (!keepMessage) { message = null; event = null }
         tareWanted = currentStep is Step.Weigh
         if (tareWanted && machine.requestTare(nowMillis)) tareWanted = false

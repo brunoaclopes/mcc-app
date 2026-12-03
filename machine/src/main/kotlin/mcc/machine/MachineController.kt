@@ -108,6 +108,13 @@ interface MachineApi {
     fun start(req: RunRequest, nowMillis: Long): StartResult
     fun stop(nowMillis: Long)
     fun requestTare(nowMillis: Long): Boolean
+    /**
+     * Changes how long the running request has left, without stopping it: [remainingMillis] from now. The new length
+     * must stay within [maxDurationFor]. Rejected when nothing runs, for an open run, or above the limit.
+     */
+    fun retime(remainingMillis: Long, nowMillis: Long): StartResult
+    /** The longest [req] may run (its whole duration), with the current settings. */
+    fun maxDurationFor(req: RunRequest): Long
 }
 
 /**
@@ -271,6 +278,22 @@ class MachineController(
     }
 
     override fun stop(nowMillis: Long) = end(StopReason.USER, null)
+
+    override fun retime(remainingMillis: Long, nowMillis: Long): StartResult {
+        val req = request ?: return StartResult.Rejected("not running", RejectCode.OTHER)
+        if (req.open) return StartResult.Rejected("an open run has no set time", RejectCode.BAD_DURATION)
+        if (remainingMillis <= 0) return StartResult.Rejected("duration must be > 0", RejectCode.BAD_DURATION)
+        val duration = (nowMillis - startedAt) + remainingMillis
+        val cap = maxDurationFor(req)
+        if (duration > cap) return if (req.mode == RunMode.TURBO)
+            StartResult.Rejected("turbo is limited to ${limits.maxTurboMillis / 1000} s", RejectCode.TURBO_TOO_LONG, (limits.maxTurboMillis / 1000).toInt())
+        else StartResult.Rejected("duration exceeds limit for speed ${req.speedLevel}", RejectCode.TOO_LONG, (cap / 60_000).toInt())
+        request = req.copy(durationMillis = duration)
+        return StartResult.Started
+    }
+
+    override fun maxDurationFor(req: RunRequest): Long =
+        if (req.mode == RunMode.TURBO) minOf(maxRunFor(req), limits.maxTurboMillis) else maxRunFor(req)
 
     /** Call every ~100 ms; returns the frame to write. */
     fun tick(nowMillis: Long): ByteArray {

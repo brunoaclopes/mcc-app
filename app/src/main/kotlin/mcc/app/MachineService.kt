@@ -459,6 +459,47 @@ class MachineService : Service() {
     fun recipeNext() = withRunner { r, now -> r.next(now) }
     fun recipeBack() = withRunner { r, now -> r.back(now) }
     fun recipePause() = withRunner { r, now -> val was = r.phase == RecipeRunner.Phase.RUNNING; r.pause(now); if (was) publishPaused("machine", now); true }
+    /** Adds time to the current machine step, or takes it off; works before, during and after a pause. */
+    fun recipeAdjustTime(deltaMillis: Long): RecipeRunner.Retime = synchronized(lock) {
+        val r = runner ?: return RecipeRunner.Retime.NOT_ALLOWED
+        val now = SystemClock.elapsedRealtime()
+        r.adjustTime(deltaMillis, now).also { runnerState = r.state(now) }
+    }
+
+    /**
+     * Adds time to whatever runs now, or takes it off: a recipe step through its runner, a manual run directly on the
+     * controller (in place, the motor keeps going). Never below [RecipeRunner.MIN_STEP_MILLIS] left, never past the
+     * run limits. Not for a stopwatch run (no set time) or turbo.
+     */
+    fun adjustRunTime(deltaMillis: Long): RecipeRunner.Retime = synchronized(lock) {
+        if (runner?.phase == RecipeRunner.Phase.RUNNING) return recipeAdjustTime(deltaMillis)
+        val now = SystemClock.elapsedRealtime()
+        val s = controller.snapshot(now)
+        val req = s.request
+        if (!s.running || req == null || req.open || req.mode == RunMode.TURBO || deltaMillis == 0L) return RecipeRunner.Retime.NOT_ALLOWED
+        val left = s.remainingMillis
+        val room = controller.maxDurationFor(req) - s.elapsedMillis
+        val wanted = left + deltaMillis
+        val newLeft = wanted.coerceIn(minOf(RecipeRunner.MIN_STEP_MILLIS, left), room)
+        val result = when {
+            newLeft < wanted -> RecipeRunner.Retime.AT_MAX
+            newLeft > wanted -> RecipeRunner.Retime.AT_MIN
+            else -> RecipeRunner.Retime.CHANGED
+        }
+        if (newLeft == left || controller.retime(newLeft, now) !is StartResult.Started) return result
+        // a resumed run reports its whole length from here
+        resumedTotalMillis = resumedTotalMillis?.let { it + newLeft - left }
+        snapshot = controller.snapshot(now)
+        result
+    }
+
+    /** Puts the current machine step back to the recipe's time. */
+    fun recipeResetTime(): RecipeRunner.Retime = synchronized(lock) {
+        val r = runner ?: return RecipeRunner.Retime.NOT_ALLOWED
+        val now = SystemClock.elapsedRealtime()
+        r.resetTime(now).also { runnerState = r.state(now) }
+    }
+
     fun recipeStart(): String? {
         if (!armed) return L.s.lockedHint
         var msg: String? = null

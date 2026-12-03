@@ -61,7 +61,14 @@
   beaker, "press Start" dropped, blade swaps removed). Old recipes without settings (all of moulinex.co.uk's) are skipped, and so are
   the "food cooking" guides (steam 100–500 g of one food, one per cut: about 800 of them, none with a web page).
 - `RecipeFit.kt`: fits a recipe from outside (AI import, other machines) to the machine limits and lists each change.
-- `RecipeRunner.kt`: the step-by-step state machine (instruction → weigh → machine step → …). A heated step whose
+- `RecipeRunner.kt`: the step-by-step state machine (instruction → weigh → machine step → …). `adjustTime` adds time
+  to the current machine step or takes it off, before it starts, while it runs or while paused: time is added at the
+  end of the step (a roast step gets more stir/heat cycles) and taken off from the end, never below 10 s left. A
+  running segment is changed in place through `MachineApi.retime`, so the motor never stops, and nothing goes past
+  `MachineApi.maxDurationFor` (the same per-run limits a start checks). `resetTime` puts the recipe's segments back.
+  Going to another step drops the change. On the Cook screen this is a stepper under the dial (`ui/NudgeButton.kt`:
+  acts on press, repeats while held); the change rises out of the dial (amber added, teal taken off), and the dial
+  shows the knob focus ring while a step runs, since the knob then changes its time. A heated step whose
   time runs out before the bowl reaches its temperature keeps heating in 30 s extensions until it does (targets above
   95 °C count as reached at 95 °C, since food with water boils at about 100 °C), at most half the step's time longer
   (2 to 10 min); each extension is a normal start, checked by the machine layer. With hands-free weighing on
@@ -155,8 +162,8 @@ for 1.5 s after a tare. The board reports 0 g while the motor runs.
   and STOP is always visible (dialogs never cover it).
 - Start buttons need a 900 ms hold, and the release after a hold-to-start is never taken as a tap on STOP.
 - The top-bar weight is calmed by `ScaleFilter` (screen taps press on the load cell); safety checks and the
-  weighing gauge use the raw reading. The jog knob never starts anything and is ignored while the running view is
-  shown.
+  weighing gauge use the raw reading. The jog knob never starts anything; over the running view it only pauses (press)
+  or changes the time left (turn).
 - Any stop other than completion pauses a recipe step and keeps its remaining time.
 - Keep warm (offered when a heated recipe finishes) is an ordinary manual run, 30 min at 70 °C, speed 1 in reverse,
   held to start like any other.
@@ -177,7 +184,8 @@ for 1.5 s after a tare. The board reports 0 g while the motor runs.
 | Home | – | open Cook (or Recipes) |
 | Manual | adjust the selected dial | next dial (time → speed → temperature) |
 | Recipes | scroll a row | in a recipe: Start cooking |
-| Cook | previous / next step (not while running) | Next on preparation and weigh steps |
+| Cook | previous / next step; while a step runs, more or less time | Next on preparation and weigh steps |
+| Running view | 30 s more or less a detent (not for a stopwatch run) | pause |
 
 ## RGB LED
 

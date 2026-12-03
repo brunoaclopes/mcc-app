@@ -110,6 +110,109 @@ class RecipeRunnerTest {
         assertTrue(r.state(now).remainingMillis!! in 6_800..7_200)
     }
 
+    @Test fun addingTimeWhileRunningKeepsTheMotorGoing() {
+        run(null, 1_000)
+        val r = RecipeRunner(recipe(Step.Machine(segments = listOf(Segment(20, speed = 2)))), controller)
+        r.start(now); run(r, 5_000)
+        board.sentCommands.clear()
+        assertEquals(RecipeRunner.Retime.CHANGED, r.adjustTime(30_000, now))
+        val st = r.state(now)
+        assertTrue(st.remainingMillis!! in 44_500..45_500, "remaining ${st.remainingMillis}")
+        assertEquals(50_000L, st.totalMillis)
+        assertEquals(30_000L, st.addedMillis)
+        run(r, 44_000)
+        assertEquals(RecipeRunner.Phase.RUNNING, r.phase)
+        assertTrue(board.sentCommands.none { it.command == WorkCommand.OFF }, "never stopped in between")
+        run(r, 2_000)
+        assertEquals(RecipeRunner.Phase.DONE, r.phase)
+    }
+
+    @Test fun resetWhileRunningGoesBackToTheRecipeTime() {
+        run(null, 1_000)
+        val r = RecipeRunner(recipe(Step.Machine(segments = listOf(Segment(20, speed = 2)))), controller)
+        r.start(now); run(r, 5_000)
+        r.adjustTime(60_000, now); run(r, 3_000)
+        board.sentCommands.clear()
+        assertEquals(RecipeRunner.Retime.CHANGED, r.resetTime(now))
+        val st = r.state(now)
+        assertTrue(st.remainingMillis!! in 11_500..12_500, "20 s less the 8 s it ran, left ${st.remainingMillis}")
+        assertEquals(0L, st.addedMillis)
+        run(r, 13_000)
+        assertEquals(RecipeRunner.Phase.DONE, r.phase)
+        val ticks = board.sentCommands.count { it.command == WorkCommand.RUN }
+        assertTrue(ticks in 118..122, "ran on without a stop, $ticks ticks")
+    }
+
+    @Test fun takingTimeOffStopsAtTheMinimum() {
+        run(null, 1_000)
+        val r = RecipeRunner(recipe(Step.Machine(segments = listOf(Segment(30, speed = 2)))), controller)
+        assertEquals(RecipeRunner.Retime.AT_MIN, r.adjustTime(-60_000, now))
+        assertEquals(RecipeRunner.MIN_STEP_MILLIS, r.state(now).remainingMillis)
+        assertEquals(RecipeRunner.Retime.AT_MIN, r.adjustTime(-10_000, now), "already at the minimum")
+        assertEquals(RecipeRunner.Phase.READY, r.phase, "never starts by itself")
+        board.sentCommands.clear()
+        r.start(now); run(r, 11_000)
+        val ticks = board.sentCommands.count { it.command == WorkCommand.RUN }
+        assertTrue(ticks in 98..102, "ran $ticks ticks")
+        assertEquals(RecipeRunner.Phase.DONE, r.phase)
+    }
+
+    @Test fun takingTimeOffWhilePausedShortensTheResume() {
+        run(null, 1_000)
+        val r = RecipeRunner(recipe(Step.Machine(segments = listOf(Segment(60, speed = 2)))), controller)
+        r.start(now); run(r, 5_000)
+        r.pause(now); run(r, 500)
+        assertEquals(RecipeRunner.Retime.CHANGED, r.adjustTime(-30_000, now))
+        val left = r.state(now).remainingMillis!!
+        assertTrue(left in 24_500..25_500, "remaining $left")
+        board.sentCommands.clear()
+        assertTrue(r.start(now)); run(r, 27_000)
+        val ticks = board.sentCommands.count { it.command == WorkCommand.RUN }
+        assertTrue(ticks in (left / 100 - 2)..(left / 100 + 2), "resumed for $ticks ticks")
+        assertEquals(RecipeRunner.Phase.DONE, r.phase)
+    }
+
+    @Test fun addingTimeStopsAtTheMachineLimit() {
+        run(null, 1_000)
+        val r = RecipeRunner(recipe(Step.Machine(segments = listOf(Segment(60, speed = 8)))), controller)
+        r.start(now); run(r, 5_000)
+        assertEquals(RecipeRunner.Retime.AT_MAX, r.adjustTime(3600_000, now))
+        val left = r.state(now).remainingMillis!!
+        assertTrue(left in 894_000L..896_000L, "high speed runs stop at 15 min in all, left $left")
+        assertEquals(RecipeRunner.Retime.AT_MAX, r.adjustTime(60_000, now))
+        run(r, 2_000)
+        assertEquals(RecipeRunner.Phase.RUNNING, r.phase)
+    }
+
+    @Test fun takingTimeOffARampCutsFromTheEndAndANewStepStartsAfresh() {
+        run(null, 1_000)
+        val ramp = Step.Machine(segments = listOf(Segment(20, speed = 3), Segment(20, speed = 5), Segment(20, speed = 7)))
+        val r = RecipeRunner(recipe(ramp, Step.Instruction("serve")), controller)
+        assertEquals(RecipeRunner.Retime.CHANGED, r.adjustTime(-30_000, now))
+        val st = r.state(now)
+        assertEquals(30_000L, st.remainingMillis)
+        assertEquals(2, st.segmentCount, "the last speed is gone, the middle one halved")
+        assertEquals(-30_000L, st.addedMillis)
+        assertEquals(RecipeRunner.Retime.CHANGED, r.resetTime(now))
+        assertEquals(60_000L, r.state(now).remainingMillis)
+        assertEquals(3, r.state(now).segmentCount, "back to the recipe's ramp")
+        assertEquals(RecipeRunner.Retime.NOT_ALLOWED, r.resetTime(now), "nothing to put back")
+        r.adjustTime(-30_000, now)
+        assertEquals(RecipeRunner.Retime.NOT_ALLOWED, r.next(now).let { r.adjustTime(10_000, now) }, "not on a preparation step")
+        r.back(now)
+        assertEquals(60_000L, r.state(now).remainingMillis)
+        assertEquals(60_000L, r.state(now).totalMillis)
+    }
+
+    @Test fun roastGetsMoreStirAndHeatCycles() {
+        run(null, 1_000)
+        val r = RecipeRunner(recipe(Step.Machine(mode = Mode.ROAST, segments = listOf(Segment(70, tempC = 120)))), controller)
+        assertEquals(RecipeRunner.Retime.CHANGED, r.adjustTime(70_000, now))
+        val st = r.state(now)
+        assertEquals(140_000L, st.remainingMillis)
+        assertEquals(8, st.segmentCount, "two more 5 s stir + 30 s heat cycles")
+    }
+
     @Test fun weighStepTaresAndTracksGrams() {
         run(null, 1_000)
         val r = RecipeRunner(recipe(Step.Instruction("prep"), Step.Weigh("add flour", 300)), controller)

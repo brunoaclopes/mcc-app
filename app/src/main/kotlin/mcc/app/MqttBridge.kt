@@ -256,7 +256,8 @@ class MqttBridge(private val service: MachineService, private val prefs: Prefs) 
         val step = rs?.step as? mcc.recipe.Step.Machine
         val total = when {
             open -> null
-            (rs?.phase == RecipeRunner.Phase.RUNNING || rs?.phase == RecipeRunner.Phase.PAUSED) && step != null -> step.segments.sumOf { it.seconds }
+            (rs?.phase == RecipeRunner.Phase.RUNNING || rs?.phase == RecipeRunner.Phase.PAUSED) && step != null ->
+                ((rs.totalMillis ?: step.segments.sumOf { it.seconds } * 1000L) / 1000).toInt()
             s?.running == true -> ((MachineService.resumedTotalMillis ?: s.request?.durationMillis ?: 0L) / 1000).toInt()
             MachineService.pausedRun != null -> (MachineService.pausedRun!!.totalMillis / 1000).toInt()
             else -> null

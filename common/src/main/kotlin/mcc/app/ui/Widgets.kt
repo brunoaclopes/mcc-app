@@ -38,6 +38,8 @@ class DialView(context: Context) : View(context) {
     var colorA = T.TEAL; set(v) { if (field != v) { field = v; invalidate() } }
     var colorB = T.TEAL_DEEP; set(v) { if (field != v) { field = v; invalidate() } }
     var active = false; set(v) { if (field != v) { field = v; invalidate() } }
+    /** Colour for [label] instead of the usual one (e.g. while it briefly shows a change); null = usual. */
+    var labelColor: Int? = null; set(v) { if (field != v) { field = v; invalidate() } }
     var interactive = true
     var onDrag: ((Float) -> Unit)? = null
     var onTap: (() -> Unit)? = null
@@ -144,9 +146,10 @@ class DialView(context: Context) : View(context) {
             paint.shader = null
         }
         // texts
-        txt.typeface = T.semibold; txt.textSize = T.dpf(12.5f); txt.color = if (active) colorA else T.TEXT_2
+        txt.typeface = T.semibold; txt.textSize = T.dpf(12.5f); txt.color = labelColor ?: if (active) colorA else T.TEXT_2
         txt.letterSpacing = 0.12f
-        c.drawText(label.uppercase(), cx, cy - r * 0.34f, txt)
+        // a tinted label is a value ("+30 s"), not a caption: keep its case
+        c.drawText(if (labelColor != null) label else label.uppercase(), cx, cy - r * 0.34f, txt)
         txt.letterSpacing = 0f
         txt.typeface = T.heavy; txt.color = T.TEXT
         txt.textSize = r * (if (value.length > 5) 0.34f else 0.42f)
