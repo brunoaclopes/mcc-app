@@ -93,7 +93,7 @@ when the run starts (lid, content for heating, speed, time).
 | `remote_program`, `remote_until` | what was permitted (text) and when the permit ends (UTC), or `null` |
 | `recipe_id` | id of the loaded recipe, or `null` (the phone app uses it to show the recipe) |
 | `servings` | who the loaded recipe is cooked for, as the recipe words it (`"6 portions"`); its amounts are already scaled to it. `null` without a recipe |
-| `run_total`, `run_left` | length and seconds left of the running machine step or manual run, or `null` when nothing runs (and during a stopwatch run) |
+| `run_total`, `run_left` | length and seconds left of the running machine step or manual run, or `null` when nothing runs (and during a stopwatch run). A step whose time was changed at the machine reports its new length |
 | `run_elapsed` | seconds a manual run without a set time (Manual, time 0:00: a stopwatch) has been going, also while it is paused; `null` otherwise. Such a run has no `finish` |
 | `screen` | `on`, or `off` (standby; still connected) |
 | `recipe_finish` | when the loaded recipe should be done (UTC): the machine time left plus about a minute per preparation or weigh step; moves only when the estimate shifts by more than a minute; `null` without a recipe or once it is finished |

@@ -35,7 +35,11 @@ without the stock cooking app.
 - **Manual cooking**: time, speed (1–10) and temperature (37–130 °C) on three big dials, reverse, scale and tare.
   Time 0:00 runs as a stopwatch until you stop it. Works with the touch screen or the machine's jog knob.
 - **Guided recipes** from a recipe server you control (any static web server). Preparation steps, weighing with a
-  live gauge, and machine steps that run only after you hold Start.
+  live gauge, and machine steps that run only after you hold Start. A machine step's time can be changed with
+  − / + under the dial (hold to repeat, or the jog knob while it runs) before it starts, while it runs and while it
+  is paused; the middle of that row then shows the recipe's own time, and a tap goes back to it.
+- **Change the time while it runs**: the big running screen has −1 min / −30 s and +30 s / +1 min beside the digits
+  (and the jog knob turns it 30 s a detent), for recipe steps and manual runs alike. The motor keeps going.
 - **Monsieur Cuisine online recipes** (optional, off by default): also list the official recipes of the Monsieur
   Cuisine website, read live from its public recipe API. A recipe is downloaded when you open it and then works
   offline; nothing from it is stored in this repository. A second switch, **Include member recipes**, adds the

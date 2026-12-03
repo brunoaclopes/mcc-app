@@ -158,6 +158,15 @@ abstract class Strings {
     abstract fun ofGrams(g: Int): String
     abstract val tapNextMachine: String; abstract val tapNextDone: String
     abstract val stepDone: String
+    /** Adding time to, or taking it off, a recipe's machine step. */
+    abstract val stepTimeMax: String; abstract fun stepTimeMin(sec: Int): String
+    /** Middle of the time stepper: how much a press changes, or (once changed) going back to the recipe's time. */
+    abstract fun stepTimeHint(delta: String): String; abstract fun stepTimeReset(clock: String): String
+    abstract val moreTime: String; abstract val lessTime: String
+    /** A change of time: "+30 s", "−2 min", "+6:30". */
+    fun timeDelta(sec: Int): String = (if (sec < 0) "−" else "+") + kotlin.math.abs(sec).let {
+        when { it < 60 -> "$it s"; it % 60 == 0 -> "${it / 60} min"; else -> "%d:%02d".format(it / 60, it % 60) }
+    }
     abstract val yourTurn: String
     abstract fun modeName(m: Mode, heat: Int, speed: Int, ramp: Boolean): String
     abstract fun modeUnit(m: Mode): String
@@ -401,6 +410,11 @@ object En : Strings() {
     override val tapNextMachine = "When you're ready, tap Next.\nThe machine step after this one waits for your Start."
     override val tapNextDone = "When you're done, tap Next\nor push the knob."
     override val stepDone = "Step done"
+    override val stepTimeMax = "It can't run any longer"
+    override fun stepTimeMin(sec: Int) = "At least $sec s stay on the clock"
+    override fun stepTimeHint(delta: String) = "Time ±$delta"
+    override fun stepTimeReset(clock: String) = "Recipe: $clock"
+    override val moreTime = "More time"; override val lessTime = "Less time"
     override val yourTurn = "Your turn"
     override fun modeName(m: Mode, heat: Int, speed: Int, ramp: Boolean) = when (m) {
         Mode.TURBO -> "Turbo"; Mode.KNEAD -> "Knead"; Mode.ROAST -> "Roast"; Mode.STEAM -> "Steam"
@@ -708,6 +722,11 @@ object Pt : Strings() {
     override val tapNextMachine = "Quando estiver pronto, toque em Seguinte.\nO passo da máquina a seguir espera que o inicie."
     override val tapNextDone = "Quando terminar, toque em Seguinte\nou carregue no botão rotativo."
     override val stepDone = "Passo concluído"
+    override val stepTimeMax = "Não pode durar mais"
+    override fun stepTimeMin(sec: Int) = "Ficam sempre pelo menos $sec s"
+    override fun stepTimeHint(delta: String) = "Tempo ±$delta"
+    override fun stepTimeReset(clock: String) = "Receita: $clock"
+    override val moreTime = "Mais tempo"; override val lessTime = "Menos tempo"
     override val yourTurn = "A sua vez"
     override fun modeName(m: Mode, heat: Int, speed: Int, ramp: Boolean) = when (m) {
         Mode.TURBO -> "Turbo"; Mode.KNEAD -> "Amassar"; Mode.ROAST -> "Refogar"; Mode.STEAM -> "Vapor"

@@ -39,6 +39,22 @@ class MachineControllerTest {
         assertEquals(19, TemperatureTable.levelAtMost(500))
     }
 
+    @Test fun retimeChangesARunningRequestWithinItsLimit() {
+        val c = controller()
+        assertIs<StartResult.Rejected>(c.retime(10_000, 0), "nothing runs")
+        c.feed(rx(), 0)
+        assertIs<StartResult.Started>(c.start(RunRequest(8, 0, 60_000), 0))
+        c.feed(rx(running = true), 30_000)
+        assertIs<StartResult.Started>(c.retime(120_000, 30_000))
+        assertEquals(120_000, c.snapshot(30_000).remainingMillis)
+        // speed 8 runs at most 15 min in all, counting the 30 s it already ran
+        val r = c.retime(15 * 60_000L, 30_000)
+        assertIs<StartResult.Rejected>(r); assertEquals(RejectCode.TOO_LONG, r.code)
+        assertIs<StartResult.Started>(c.retime(15 * 60_000L - 30_000, 30_000))
+        assertIs<StartResult.Rejected>(c.retime(0, 30_000))
+        assertTrue(c.snapshot(30_000).running)
+    }
+
     @Test fun idleSendsStop() {
         val c = controller()
         assertEquals(TxCommand.STOP, decode(c.tick(0)))

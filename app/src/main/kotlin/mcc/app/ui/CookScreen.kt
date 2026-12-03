@@ -94,7 +94,17 @@ class CookScreen(app: AppUi) : Screen(app) {
         val panel = FrameLayout(c).apply { background = T.glass(24) }
         machinePanel = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(T.dp(18), T.dp(10), T.dp(18), T.dp(18)) }
         ring = DialView(c).apply { interactive = false }
+        // the step's time can be changed before it starts, while it runs and while paused
         machinePanel.addView(ring, LinearLayout.LayoutParams(-1, 0, 1f))
+        // time stepper: − / + (press and hold repeats), and in the middle the step size, or the way back to the recipe's time
+        stepper = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        minusBtn = NudgeButton(c, plus = false).apply { contentDescription = S.lessTime; onNudge = { adjustTime(up = false) } }
+        stepper.addView(minusBtn, LinearLayout.LayoutParams(T.dp(54), T.dp(54)))
+        timeInfo = HoldButton(c).apply { icon = null; holdMillis = 0; style(T.SURFACE_3, T.SURFACE_3); onConfirm = { resetTime() } }
+        stepper.addView(timeInfo, LinearLayout.LayoutParams(0, T.dp(44), 1f).apply { leftMargin = T.dp(10); rightMargin = T.dp(10) })
+        plusBtn = NudgeButton(c, plus = true).apply { contentDescription = S.moreTime; onNudge = { adjustTime(up = true) } }
+        stepper.addView(plusBtn, LinearLayout.LayoutParams(T.dp(54), T.dp(54)))
+        machinePanel.addView(stepper, LinearLayout.LayoutParams(-1, -2).apply { topMargin = T.dp(2); bottomMargin = T.dp(10) })
         action = HoldButton(c).apply { onConfirm = { onAction() } }
         machinePanel.addView(action, LinearLayout.LayoutParams(-1, T.dp(66)))
         remoteBtn = HoldButton(c).apply { label = S.remote; icon = Icon.WIFI; holdMillis = 0; style(T.SURFACE_3, T.SURFACE_3); onConfirm = { toggleRemote() } }
@@ -247,6 +257,59 @@ class CookScreen(app: AppUi) : Screen(app) {
         return heats && MachineService.snapshot?.hasEmptyReference == false
     }
 
+    /** How much one press (or knob detent) adds or takes off: finer when little time is left. */
+    private fun timeStepMillis(leftMillis: Long): Long = when {
+        leftMillis < 120_000 -> 10_000
+        leftMillis < 600_000 -> 30_000
+        else -> 60_000
+    }
+
+    private fun adjustTime(up: Boolean) {
+        val s = app.service ?: return
+        val before = MachineService.runnerState ?: return
+        val left = before.remainingMillis ?: return
+        val delta = timeStepMillis(left)
+        val result = s.recipeAdjustTime(if (up) delta else -delta)
+        val changed = (MachineService.runnerState?.totalMillis ?: 0) - (before.totalMillis ?: 0)
+        if (changed != 0L) { app.play(mcc.app.Sounds.Cue.KNOB); showDelta(changed) }
+        when (result) {
+            RecipeRunner.Retime.AT_MAX -> { plusBtn.stopRepeat(); Anim.shake(plusBtn); flash(S.stepTimeMax) }
+            RecipeRunner.Retime.AT_MIN -> { minusBtn.stopRepeat(); Anim.shake(minusBtn); flash(S.stepTimeMin((RecipeRunner.MIN_STEP_MILLIS / 1000).toInt())) }
+            else -> render()
+        }
+    }
+
+    private fun resetTime() {
+        val s = app.service ?: return
+        val before = MachineService.runnerState ?: return
+        if (s.recipeResetTime() == RecipeRunner.Retime.CHANGED) {
+            app.play(mcc.app.Sounds.Cue.TAP)
+            showDelta((MachineService.runnerState?.totalMillis ?: 0) - (before.totalMillis ?: 0))
+        }
+        render()
+    }
+
+    /** Presses close together add up: holding + for a while shows "+3 min", not the last 30 s. */
+    private var burstMillis = 0L
+    private var burstUntil = 0L
+
+    private fun showDelta(millis: Long) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        burstMillis = if (now < burstUntil && (burstMillis > 0) == (millis > 0)) burstMillis + millis else millis
+        burstUntil = now + 900
+        if (burstMillis == 0L) return
+        val sec = (burstMillis / 1000).toInt()
+        // in the dial's own label, inside the disc: amber for more, teal for less, then back to the mode name
+        changeLabel = S.timeDelta(sec)
+        changeUntil = now + 1300
+        ring.labelColor = if (sec > 0) T.AMBER else T.TEAL
+        ring.label = changeLabel!!
+        ring.removeCallbacks(clearChange)
+        ring.postDelayed(clearChange, 1300)
+    }
+
+    private val clearChange = Runnable { changeLabel = null; ring.labelColor = null; render() }
+
     private fun flash(m: String) { notice = m; noticeUntil = System.currentTimeMillis() + 5000; render() }
 
     override fun onBack(): Boolean {
@@ -254,12 +317,13 @@ class CookScreen(app: AppUi) : Screen(app) {
         return false
     }
 
-    /** Knob: turn = previous/next step (never while the machine runs), push = Next on non-machine steps. */
+    /** Knob: turn = previous/next step, or more/less time while the machine runs; push = Next on non-machine steps. */
     override fun onKnob(keyCode: Int): Boolean {
         val st = MachineService.runnerState ?: return false
         // a press on a machine step works like the big button: start (unlocked only), or pause while it runs
         if (keyCode == 23 && (st.phase == RecipeRunner.Phase.RUNNING || st.step is Step.Machine)) { onAction(); return true }
-        if (st.phase == RecipeRunner.Phase.RUNNING) return true
+        // while it runs, turning changes the time left
+        if (st.phase == RecipeRunner.Phase.RUNNING) { if (keyCode == 136 || keyCode == 137) adjustTime(up = keyCode == 136); return true }
         val r = recipe ?: return true
         when (keyCode) {
             136, 137 -> {
@@ -374,6 +438,13 @@ class CookScreen(app: AppUi) : Screen(app) {
     private lateinit var ingredientsBtn: HoldButton
     private lateinit var doneTitle: GradientText
     private lateinit var remoteBtn: HoldButton
+    private lateinit var stepper: LinearLayout
+    private lateinit var minusBtn: NudgeButton
+    private lateinit var plusBtn: NudgeButton
+    private lateinit var timeInfo: HoldButton
+    /** While set, the dial's label shows what was just added or taken off, in its colour, until [changeUntil]. */
+    private var changeLabel: String? = null
+    private var changeUntil = 0L
 
     private fun toggleRemote() {
         val s = app.service ?: return
@@ -432,10 +503,23 @@ class CookScreen(app: AppUi) : Screen(app) {
         val hot = heat > 0 || step.mode == Mode.STEAM
         ring.colorA = if (hot) T.AMBER else T.TEAL
         ring.colorB = if (hot) T.EMBER_HOT else T.TEAL_DEEP
-        val total = MachinePlan.expand(step).sumOf { it.durationMillis }
+        val total = st.totalMillis ?: MachinePlan.expand(step).sumOf { it.durationMillis }
         val left = st.remainingMillis ?: total
+        // kept in place (invisible) while it heats on after its time, so the dial doesn't jump
+        stepper.visibility = if (st.heatingTo == null) View.VISIBLE else View.INVISIBLE
+        minusBtn.isEnabled = left > RecipeRunner.MIN_STEP_MILLIS
+        if (st.addedMillis != 0L) {
+            // changed: the middle says what the recipe asked for, and a tap goes back to it
+            timeInfo.label = S.stepTimeReset(fmtClock(step.segments.sumOf { it.seconds } * 1000L))
+            timeInfo.icon = Icon.REFRESH; timeInfo.isEnabled = true
+        } else {
+            timeInfo.label = S.stepTimeHint(S.timeDelta((timeStepMillis(left) / 1000).toInt()).drop(1))
+            timeInfo.icon = Icon.CLOCK; timeInfo.isEnabled = false
+        }
+        // while it runs the knob changes the time: the dial shows the knob focus ring
+        ring.active = st.phase == RecipeRunner.Phase.RUNNING
         val name = S.modeName(step.mode, heat, step.segments[0].speed, step.segments.size > 1)
-        ring.label = name
+        ring.label = changeLabel?.takeIf { android.os.SystemClock.elapsedRealtime() < changeUntil } ?: name
         ring.value = fmtClock(left)
         val s0 = step.segments[0]
         ring.unit = when (step.mode) {
