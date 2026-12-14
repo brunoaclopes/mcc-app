@@ -60,6 +60,8 @@
   given in g/ml/cl/l become weigh steps. The Companion's words are replaced with this machine's (steam cap → measuring
   beaker, "press Start" dropped, blade swaps removed). Old recipes without settings (all of moulinex.co.uk's) are skipped, and so are
   the "food cooking" guides (steam 100–500 g of one food, one per cut: about 800 of them, none with a web page).
+- `Groceries.kt`: the phone's shopping list: the aisle of an ingredient line (English and Portuguese keywords, accents
+  ignored), and the same ingredient from several recipes added up when the units match (g/kg, ml/l, spoons).
 - `RecipeFit.kt`: fits a recipe from outside (AI import, other machines) to the machine limits and lists each change.
 - `RecipeRunner.kt`: the step-by-step state machine (instruction → weigh → machine step → …). `adjustTime` adds time
   to the current machine step or takes it off, before it starts, while it runs or while paused: time is added at the

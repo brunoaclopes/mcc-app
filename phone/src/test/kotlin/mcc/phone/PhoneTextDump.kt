@@ -6,7 +6,7 @@ object PhoneTextDump {
         Int::class.javaPrimitiveType -> listOf(0, 1, 2, 5, 61, 3600)
         Int::class.javaObjectType -> listOf(0, 1, 2, 61, null)
         String::class.java -> listOf("Alpha", "4", "b c", "12")
-        else -> error("no samples for $t")
+        else -> if (t.isEnum) t.enumConstants.toList() else error("no samples for $t")
     }
 
     fun dump(obj: Any): String = buildString {
