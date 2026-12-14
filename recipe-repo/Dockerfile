@@ -9,7 +9,7 @@ COPY images/ images/
 # fails the build if any recipe is invalid
 RUN python3 tools/build_index.py /repo
 
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/index.json /usr/share/nginx/html/index.json
 COPY --from=build /repo/recipes/ /usr/share/nginx/html/recipes/
