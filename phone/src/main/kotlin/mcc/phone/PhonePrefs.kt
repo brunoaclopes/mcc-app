@@ -32,6 +32,10 @@ class PhonePrefs(c: Context) {
     var aiKey: String get() = sp.getString("aiKey", "") ?: ""; set(v) = sp.edit().putString("aiKey", v.trim()).apply()
     var publishUrl: String get() = sp.getString("publishUrl", "") ?: ""; set(v) = sp.edit().putString("publishUrl", v.trim()).apply()
     var publishToken: String get() = sp.getString("publishToken", "") ?: ""; set(v) = sp.edit().putString("publishToken", v.trim()).apply()
+    // recipe manager (Mealie or Tandoor) to import from: kind is a RecipeManagers.Kind name, "" = none
+    var managerKind: String get() = sp.getString("managerKind", "") ?: ""; set(v) = sp.edit().putString("managerKind", v).apply()
+    var managerUrl: String get() = sp.getString("managerUrl", "") ?: ""; set(v) = sp.edit().putString("managerUrl", v.trim()).apply()
+    var managerToken: String get() = sp.getString("managerToken", "") ?: ""; set(v) = sp.edit().putString("managerToken", v.trim()).apply()
     /** "" = follow the phone, else the code of a language file (mcc.app.i18n.L.codes). */
     var language: String get() = sp.getString("language", "") ?: ""; set(v) = sp.edit().putString("language", v).apply()
 
@@ -50,6 +54,7 @@ class PhonePrefs(c: Context) {
         sp.edit().putString("clientId", it).apply()
     }
 
+    var menu: String get() = sp.getString("menu", "[]") ?: "[]"; set(v) = sp.edit().putString("menu", v).apply()
     var shopping: String get() = sp.getString("shopping", "[]") ?: "[]"; set(v) = sp.edit().putString("shopping", v).apply()
 
     val configured get() = host.isNotBlank()

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -53,6 +55,7 @@ import kotlinx.coroutines.delay
 import mcc.app.i18n.L
 import mcc.app.ui.Icon
 import mcc.phone.Importer
+import mcc.phone.ManagerClient
 import mcc.phone.P
 import mcc.recipe.Step
 
@@ -64,6 +67,7 @@ fun ImportSheet(onSettings: () -> Unit) {
     val ctx = LocalContext.current
     val S = P.s
     var input by remember { mutableStateOf("") }
+    var fromManager by remember { mutableStateOf(false) }
     // a shared link wins; otherwise a link on the clipboard is offered, as that's how most people copy one
     LaunchedEffect(prefill) {
         val shared = prefill
@@ -85,6 +89,12 @@ fun ImportSheet(onSettings: () -> Unit) {
                         Text(S.importNotSet, style = MaterialTheme.typography.bodyMedium, color = Mc.text2)
                         FilledTonalButton(onClick = { Importer.sheet.value = false; onSettings() }, shape = smooth(16.dp)) { Text(S.openSettings) }
                         return@Column
+                    }
+                    if (ManagerClient.configured) {
+                        FilledTonalButton(onClick = { fromManager = !fromManager }, modifier = Modifier.fillMaxWidth(), shape = smooth(16.dp)) {
+                            Text(if (fromManager) S.managerBack else S.managerFrom(ManagerClient.kind()!!.label))
+                        }
+                        if (fromManager) { ManagerSearch(); return@Column }
                     }
                     Text(S.importHelp, style = MaterialTheme.typography.bodySmall, color = Mc.text2)
                     OutlinedTextField(
@@ -199,4 +209,43 @@ private fun Ready(s: Importer.State.Ready) {
     }
     FilledTonalButton(onClick = { Importer.keepOnPhone() }, modifier = Modifier.fillMaxWidth(), shape = smooth(16.dp)) { Text(S.keepOnPhone) }
     TextButton(onClick = { Importer.discard() }, modifier = Modifier.fillMaxWidth()) { Text(S.discard, color = Mc.text2) }
+}
+
+/** Search the user's recipe manager; a tap imports that recipe through the normal import. */
+@Composable
+private fun ManagerSearch() {
+    val S = P.s
+    val kind = ManagerClient.kind() ?: return
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var q by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf<List<mcc.recipe.online.RecipeManagers.Summary>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun go() {
+        if (busy) return
+        busy = true; error = null
+        scope.launch {
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { ManagerClient.search(q) } }
+            results = r.getOrNull(); error = r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }; busy = false
+        }
+    }
+    OutlinedTextField(value = q, onValueChange = { q = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+        placeholder = { Text(S.managerSearch(kind.label)) }, shape = smooth(16.dp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { go() }),
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Mc.amber, unfocusedBorderColor = Mc.stroke))
+    Button(onClick = { go() }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp), shape = smooth(18.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Mc.ember, contentColor = Mc.onAccent)) { Text(S.managerSearch(kind.label)) }
+    if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = Mc.amber, strokeWidth = 3.dp)
+    error?.let { Text(S.managerFailed(it), style = MaterialTheme.typography.bodySmall, color = Mc.danger) }
+    (Importer.state.collectAsState().value as? Importer.State.Failed)?.let { Text(L.s.aiFailed(it.message), style = MaterialTheme.typography.bodySmall, color = Mc.danger) }
+    results?.let { list ->
+        if (list.isEmpty()) Text(S.managerNoResults, style = MaterialTheme.typography.bodyMedium, color = Mc.text2)
+        list.forEach { r ->
+            Column(Modifier.fillMaxWidth().background(Mc.surface2, smooth(14.dp)).clickable { Importer.startFromManager(r.ref) }.padding(12.dp)) {
+                Text(r.name, style = MaterialTheme.typography.titleSmall, color = Mc.text)
+                r.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Mc.text2, maxLines = 2) }
+            }
+        }
+    }
 }

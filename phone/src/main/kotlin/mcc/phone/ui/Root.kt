@@ -179,7 +179,7 @@ fun Root(size: WindowSizeClass) {
                                     }
                                 }
                             }
-                            Tab.LIST -> ShoppingScreen(Modifier.fillMaxSize())
+                            Tab.LIST -> ShoppingScreen(Modifier.fillMaxSize()) { id -> openId = id; tab = Tab.RECIPES }
                             Tab.SETTINGS -> SettingsScreen(Modifier.fillMaxSize())
                         }
                     }

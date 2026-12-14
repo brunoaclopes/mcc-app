@@ -13,6 +13,7 @@ class PhoneApp : Application() {
     lateinit var prefs: PhonePrefs; private set
     lateinit var store: RecipeStore; private set
     lateinit var shopping: Shopping; private set
+    lateinit var menu: Menu; private set
     lateinit var notifier: Notifier; private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var visible = 0
@@ -27,6 +28,7 @@ class PhoneApp : Application() {
         mcc.phone.ui.Mc.dynamicOn.value = prefs.dynamicColor
         store = RecipeStore(this, { prefs.onlineRecipes }, { prefs.onlineMembers }, { prefs.moulinexRecipes }) { prefs.repoUrl }
         shopping = Shopping(prefs)
+        menu = Menu(prefs)
         notifier = Notifier(this)
         notifier.channels()
         ReadyByAlarm.schedule(this)

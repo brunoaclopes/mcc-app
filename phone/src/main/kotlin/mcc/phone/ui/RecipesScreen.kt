@@ -303,6 +303,7 @@ fun RecipeDetail(e: RecipeIndex.Entry, onBack: (() -> Unit)?, onCook: (String) -
     val favKeys by Recipes.favourites.collectAsState()
     val fav = mcc.app.recipeKey(e.id) in favKeys
     var tweaking by remember { mutableStateOf(false) }
+    var planning by remember { mutableStateOf(false) }
     // follow the machine when it moves to another step (not on opening: the photo and buttons come first)
     var seen by remember(e.id) { mutableStateOf(current) }
     // hero, ready by and note, [ingredients], [accessories], steps label
@@ -360,12 +361,15 @@ fun RecipeDetail(e: RecipeIndex.Entry, onBack: (() -> Unit)?, onCook: (String) -
             if (r != null && r.ingredients.isNotEmpty()) item {
                 Glass(Modifier.padding(16.dp).fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { Label(L.s.ingredients, Mc.teal, Icon.LIST) }
+                        Label(L.s.ingredients, Mc.teal, Icon.LIST)
+                        // the amounts as shown, so the list and the menu get them for the people chosen here
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(S.addToList, style = MaterialTheme.typography.labelLarge, color = Mc.teal,
                                 modifier = Modifier.clip(smooth(10.dp)).clickable {
                                     haptic(false); ui.say(S.addedToList(PhoneApp.app.shopping.add(r.ingredients.flatMap { g -> g.items.map { it.text } }, r.title)))
                                 }.padding(6.dp))
+                            Text(S.addToMenu, style = MaterialTheme.typography.labelLarge, color = Mc.amber,
+                                modifier = Modifier.clip(smooth(10.dp)).clickable { planning = true }.padding(6.dp))
                         }
                         if (base != null && people != null) ServingsStepper(people, Servings.range(base), r.servings ?: "$people", changed = people != base.count,
                             locked = machinePeople != null) { n -> haptic(false); chosen = n; Recipes.people[e.id] = n }
@@ -407,6 +411,11 @@ fun RecipeDetail(e: RecipeIndex.Entry, onBack: (() -> Unit)?, onCook: (String) -
                 }
             }
         }
+        if (planning && r != null) DayDialog(onDismiss = { planning = false }) { day ->
+            planning = false; haptic(false)
+            PhoneApp.app.menu.add(day, e.id, r.title, people?.takeIf { base != null })
+            ui.say(S.addedToMenu(dayLabel(day)))
+        }
         if (tweaking && raw != null) TweakDialog(onDismiss = { tweaking = false }) { request ->
             tweaking = false
             mcc.phone.Importer.tweak(raw, request, mine = PhoneApp.app.store.isMine(e))
@@ -427,6 +436,26 @@ fun RecipeDetail(e: RecipeIndex.Entry, onBack: (() -> Unit)?, onCook: (String) -
             }
         }
     }
+}
+
+/** "Add to menu": one of the coming days. */
+@Composable
+private fun DayDialog(onDismiss: () -> Unit, onPick: (java.time.LocalDate) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { McIcon(Icon.CLOCK, Mc.amber, 26.dp) },
+        title = { Text(P.s.addToMenuTitle) },
+        text = {
+            Column {
+                mcc.phone.Menu.days().forEach { d ->
+                    Text(dayLabel(d), style = MaterialTheme.typography.bodyLarge, color = Mc.text,
+                        modifier = Modifier.fillMaxWidth().clip(smooth(12.dp)).clickable { onPick(d) }.padding(horizontal = 8.dp, vertical = 12.dp))
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(L.s.cancel) } },
+    )
 }
 
 /** "Improve with AI": what to change, in the user's words. The result is reviewed in the import sheet. */

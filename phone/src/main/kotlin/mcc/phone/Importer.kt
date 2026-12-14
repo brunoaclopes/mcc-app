@@ -60,8 +60,19 @@ object Importer {
         sheet.value = true
     }
 
-    fun start(input: String) {
-        if (_state.value is State.Working || input.isBlank()) return
+    /** A recipe picked from the user's Mealie or Tandoor: fetched, then imported like a pasted page (same AI import and machine limits). */
+    fun startFromManager(ref: String) {
+        if (_state.value is State.Working) return
+        _state.value = State.Working(Stage.READING, System.currentTimeMillis())
+        app.scope.launch {
+            val m = withContext(Dispatchers.IO) { runCatching { ManagerClient.fetch(ref) } }
+            m.onSuccess { start(it.asSchemaOrg(), it.url, force = true) }
+            m.onFailure { _state.value = State.Failed(it.message ?: it.javaClass.simpleName) }
+        }
+    }
+
+    fun start(input: String, from: String? = null, force: Boolean = false) {
+        if ((_state.value is State.Working && !force) || input.isBlank()) return
         val lang = mcc.app.i18n.L.strings(app.prefs.languageCode()).recipeLanguage
         val other = if (lang == "pt") "en" else "pt"
         _state.value = State.Working(Stage.READING, System.currentTimeMillis())
@@ -70,11 +81,12 @@ object Importer {
                 runCatching {
                     val c = ai()
                     val link = input.trim()
+                    val sourceLink = from
                     val video = if (canPublish && c.isVideo(link)) {
                         _state.value = State.Working(Stage.VIDEO, System.currentTimeMillis())
                         transcript(link).also { _state.value = State.Working(Stage.READING, System.currentTimeMillis()) }
                     } else null
-                    val imp = c.importRecipe(link, lang, video)
+                    val imp = c.importRecipe(link, lang, video, sourceLink)
                     _state.value = State.Working(Stage.TRANSLATING, System.currentTimeMillis())
                     State.Ready(imp, translate(c, imp.recipe, other))
                 }

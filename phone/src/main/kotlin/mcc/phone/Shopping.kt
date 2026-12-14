@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import mcc.recipe.Groceries
 
 /** Shopping list built from recipe ingredients, kept on the phone. */
 class Shopping(private val prefs: PhonePrefs) {
@@ -26,10 +27,12 @@ class Shopping(private val prefs: PhonePrefs) {
     }
 
     fun toggle(i: Item) = save(_items.value.map { if (it == i) it.copy(checked = !it.checked) else it })
-    /** Removes [i]; returns it with its place, for [putBack]. */
-    fun remove(i: Item): List<IndexedValue<Item>> {
-        val gone = _items.value.withIndex().filter { it.value == i }
-        save(_items.value - i)
+    /** Ticks or unticks all of [l] (one merged line of the list stands for several items). */
+    fun setChecked(l: List<Item>, checked: Boolean) = save(_items.value.map { if (it in l) it.copy(checked = checked) else it })
+    /** Removes [l]; returns them with their places, for [putBack]. */
+    fun remove(l: List<Item>): List<IndexedValue<Item>> {
+        val gone = _items.value.withIndex().filter { it.value in l }
+        save(_items.value - l.toSet())
         return gone
     }
     /** Removes the bought items; returns them with their places, for [putBack]. */
@@ -45,10 +48,23 @@ class Shopping(private val prefs: PhonePrefs) {
         save(l)
     }
 
-    fun asText(title: String): String = buildString {
+    /** One line as shown: the same ingredient from several recipes added up ([Groceries.merge]). */
+    data class Line(val text: String, val aisle: Groceries.Aisle, val items: List<Item>) {
+        val checked get() = items.all { it.checked }
+        val recipes get() = items.mapNotNull { it.recipe }.distinct()
+    }
+
+    companion object {
+        /** [items] by aisle, in shop order; [comma] writes added-up decimals with a comma (pt). */
+        fun byAisle(items: List<Item>, comma: Boolean): Map<Groceries.Aisle, List<Line>> =
+            Groceries.merge(items.map { it.text }, comma).map { l -> Line(l.text, l.aisle, l.sources.map { items[it] }) }
+                .groupBy { it.aisle }.toSortedMap()
+    }
+
+    fun asText(title: String, comma: Boolean, aisleName: (Groceries.Aisle) -> String): String = buildString {
         append(title).append('\n')
-        _items.value.filterNot { it.checked }.groupBy { it.recipe }.forEach { (r, l) ->
-            if (r != null) append('\n').append(r).append('\n')
+        byAisle(_items.value.filterNot { it.checked }, comma).forEach { (a, l) ->
+            append('\n').append(aisleName(a)).append('\n')
             l.forEach { append("• ").append(it.text).append('\n') }
         }
     }

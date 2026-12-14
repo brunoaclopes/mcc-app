@@ -40,6 +40,9 @@ worth doing next, roughly in order of value for the effort.
 - **Moulinex Companion recipes** (Settings, off by default): about 500 recipes from moulinex.pt, converted for this
   machine when opened (`recipe/online/Moulinex.kt`).
 - **Improve with AI**: an improved copy of any recipe, shown instead of the original.
+- **Weekly menu on the phone**: recipes planned for the next 7 days, and one shopping list for the week, scaled to the
+  people planned for, with the same ingredient added up across recipes and the list grouped by aisle
+  (`recipe/Groceries.kt`).
 - **Notes after cooking**: "How was it?" on the machine's finished screen (perfect, too salty, needed more time,
   too thick… and a line of text), kept per recipe (`RecipeNotes`); the recipe page shows it the next time, to edit
   or delete. The phone keeps its own notes, like favourites.
@@ -58,8 +61,9 @@ worth doing next, roughly in order of value for the effort.
 4. **More generators like the soup**, where the weight decides the rest: risotto by rice weight (stock, wine,
    stirring in reverse), béchamel and custards by milk weight, bread dough by flour weight (water, salt, yeast,
    kneading time), jam by fruit weight (sugar, setting temperature), yoghurt (37 °C, hours).
-5. **Weekly plan on the phone**: pick recipes for the week, one merged shopping list with quantities added up by
-   ingredient, and the plan on the machine's Home.
+5. **The weekly menu on the machine's Home**: the phone plans the week and merges the shopping list (done); the
+   machine could show today's planned recipe on Home. It needs a new phone → machine message (the phone only sends
+   commands today, over MQTT), so it is left for later.
 6. **Weight-aware steps**: when a weigh step ends well off its amount (a bigger squash than planned), offer to scale
    the times and liquids of the following steps, the way servings are scaled now.
 7. **Announcements**: "add the pasta now" through Home Assistant on a kitchen speaker (the `needs_you` event already
