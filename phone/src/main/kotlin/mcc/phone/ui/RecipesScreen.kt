@@ -85,6 +85,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import mcc.app.i18n.L
 import mcc.app.ui.Covers
 import mcc.app.ui.Icon
+import mcc.app.ui.RecipeSearch
 import mcc.app.ui.icon
 import mcc.recipe.Accessory
 import mcc.recipe.AccessoryPlan
@@ -151,8 +152,13 @@ fun RecipeList(modifier: Modifier, selected: String?, onOpen: (RecipeIndex.Entry
     val favKeys by Recipes.favourites.collectAsState()
     val favs = remember(inLang, favKeys) { inLang.filter { mcc.app.recipeKey(it.id) in favKeys }.sortedBy { favKeys.indexOf(mcc.app.recipeKey(it.id)) } }
     val onlyFavs = tag == FAVOURITES
-    val shown = (if (onlyFavs) favs else inLang).filter { e ->
-        (tag == null || onlyFavs || tag in e.tags) && (q.isBlank() || e.title.contains(q.trim(), ignoreCase = true) || e.tags.any { it.contains(q.trim(), true) })
+    // the same forgiving search as the machine (accents, typos, ingredients), best matches first
+    val docs = remember(inLang) { inLang.associate { it.id to RecipeSearch.Doc(it.title, it.tags) } }
+    val ingredients by Recipes.ingredients.collectAsState()
+    val query = remember(q) { RecipeSearch.Query(q) }
+    val shown = remember(inLang, favs, onlyFavs, tag, query, ingredients) {
+        val inFilter = (if (onlyFavs) favs else inLang).filter { e -> tag == null || onlyFavs || tag in e.tags }
+        RecipeSearch.rank(query, inFilter) { e -> docs[e.id]?.let { RecipeSearch.score(query, it, ingredients[e.id] ?: emptyList()) } ?: 0 }
     }
     // a few photographed recipes, different every day
     val featured = remember(inLang) {
