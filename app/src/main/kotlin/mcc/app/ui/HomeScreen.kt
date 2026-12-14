@@ -242,7 +242,7 @@ class HomeScreen(app: AppUi) : Screen(app) {
             quickList.addView(label(S.tagFavourites, T.AMBER).apply { setPadding(0, 0, 0, T.dp(2)) })
             favs.forEach { e -> row(quickRow(e.title, e.image, e.totalMinutes) { openFavourite(e) }) }
         }
-        quickList.addView(label(if (lang == "pt") mcc.recipe.Programs.TAG_PT else mcc.recipe.Programs.TAG_EN).apply { setPadding(0, if (favs.isEmpty()) 0 else T.dp(14), 0, T.dp(2)) })
+        quickList.addView(label(S.navPrograms).apply { setPadding(0, if (favs.isEmpty()) 0 else T.dp(14), 0, T.dp(2)) })
         mcc.recipe.Programs.cooking().filter { it.language == lang }.forEach { r -> row(programRow(r)) }
     }
 

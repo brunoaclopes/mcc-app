@@ -82,6 +82,8 @@ class MainActivity : Activity(), AppUi {
     private lateinit var celebration: Celebration
 
     private lateinit var linkDot: Dot
+    /** On the Settings rail item while a newer machine app is out. */
+    private var updateDot: Dot? = null
     private lateinit var linkText: TextView
     private lateinit var lidChip: LinearLayout
     private lateinit var weightChip: LinearLayout
@@ -219,7 +221,11 @@ class MainActivity : Activity(), AppUi {
         order.forEachIndexed { i, key ->
             val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setOnClickListener { go(key) } }
             val icon = IconView(this, icons[i], T.TEXT_2)
-            item.addView(icon, LinearLayout.LayoutParams(T.dp(26), T.dp(26)))
+            val iconBox = FrameLayout(this)
+            iconBox.addView(icon, FrameLayout.LayoutParams(T.dp(26), T.dp(26), Gravity.CENTER))
+            if (key == "settings") updateDot = Dot(this).apply { pulsing = false; color = T.AMBER; visibility = View.GONE }
+                .also { iconBox.addView(it, FrameLayout.LayoutParams(T.dp(16), T.dp(16), Gravity.TOP or Gravity.END)) }
+            item.addView(iconBox, LinearLayout.LayoutParams(T.dp(40), T.dp(26)))
             item.addView(T.text(this, labels[i], 12.5f, T.TEXT_2, T.semibold).apply {
                 gravity = Gravity.CENTER; setPadding(0, T.dp(5), 0, 0); maxLines = 1
             }, LinearLayout.LayoutParams(-1, -2))
@@ -365,6 +371,8 @@ class MainActivity : Activity(), AppUi {
                 if (heats && MachineService.snapshot?.hasEmptyReference == false) askEmptyBowl(S.emptyBowlNeeded)
             }
         }
+        val dot = if (MachineService.update != null) View.VISIBLE else View.GONE
+        updateDot?.let { if (it.visibility != dot) it.visibility = dot }
         val s = screens[current] ?: return
         titleView.put(s.title)
         subtitleView.put(s.subtitle.ifEmpty { "${S.greeting(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))} · ${S.brand}" })

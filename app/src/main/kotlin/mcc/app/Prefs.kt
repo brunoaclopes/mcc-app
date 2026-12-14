@@ -174,4 +174,28 @@ class Prefs(context: Context) {
     var mqttPassword: String
         get() = sp.getString("mqttPassword", "") ?: ""
         set(v) = sp.edit().putString("mqttPassword", v).apply()
+
+    /** Phone alerts through ntfy (mcc.app.Ntfy): server, topic (empty = off) and an optional access token. */
+    var ntfyServer: String
+        get() = sp.getString("ntfyServer", Ntfy.DEFAULT_SERVER) ?: Ntfy.DEFAULT_SERVER
+        set(v) = sp.edit().putString("ntfyServer", v.trim().ifEmpty { Ntfy.DEFAULT_SERVER }).apply()
+    var ntfyTopic: String
+        get() = sp.getString("ntfyTopic", "") ?: ""
+        set(v) = sp.edit().putString("ntfyTopic", v.trim()).apply()
+    var ntfyToken: String
+        get() = sp.getString("ntfyToken", "") ?: ""
+        set(v) = sp.edit().putString("ntfyToken", v.trim()).apply()
+    val ntfy: Ntfy get() = Ntfy(ntfyServer, ntfyTopic, ntfyToken)
+
+    /** Ask GitHub once a day whether a newer machine app is out (mcc.app.Updates). Only shows a notice. */
+    var updateCheck: Boolean
+        get() = sp.getBoolean("updateCheck", true)
+        set(v) = sp.edit().putBoolean("updateCheck", v).apply()
+    /** The last answer (Updates.Release.encode), and when it was asked (wall clock, ms). */
+    var updateLatest: Updates.Release?
+        get() = Updates.Release.decode(sp.getString("updateLatest", null))
+        set(v) = sp.edit().putString("updateLatest", v?.encode()).apply()
+    var updateCheckedAt: Long
+        get() = sp.getLong("updateCheckedAt", 0)
+        set(v) = sp.edit().putLong("updateCheckedAt", v).apply()
 }

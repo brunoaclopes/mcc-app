@@ -23,7 +23,7 @@ class Led {
         private fun lerp(a: Int, b: Int, t: Float) = (a + (b - a) * t.coerceIn(0f, 1f)).toInt()
     }
 
-    enum class Pattern { OFF, STEADY, PULSE, BLINK, STROBE, BREATHE }
+    enum class Pattern { OFF, STEADY, PULSE, BLINK, STROBE, BREATHE, TICK }
 
     companion object {
         // Stock values: white is blue-only at 50 on this hardware (the diffuser makes it look white).
@@ -106,6 +106,8 @@ class Led {
                 Pattern.PULSE -> color.scaled(0.15f + 0.85f * (0.5f + 0.5f * sin(2 * PI * (now % p) / p.toDouble()).toFloat()))
                 // slow triangle, never fully off: "waiting for you" states
                 Pattern.BREATHE -> color.scaled(0.3f + 0.7f * (1f - abs(1f - 2f * ((now % p) / p.toFloat()))))
+                // a bright beat that fades each period, like a clock ticking: the last seconds of a run
+                Pattern.TICK -> (1f - (now % p) / p.toFloat()).let { color.scaled(0.12f + 0.88f * it * it) }
             }
             write(if (brightness >= 0.999f) out else out.scaled(brightness))
             val fast = now < flashUntil || pattern != Pattern.STEADY && pattern != Pattern.OFF

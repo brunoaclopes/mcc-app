@@ -96,6 +96,10 @@ Design tokens (`ui/Theme.kt`), line icons, cover illustrations, the custom Canva
 - `ReadyBy.kt`: "Ready by…": the start time for a time to eat, the default time (the next half hour), and the
   reminder saved in the preferences (the machine calls it out on Home, the phone with a notification).
 - `ui/RecipeSearch.kt`: the recipe search of both apps (accents, word starts, Damerau-Levenshtein typos, ranking).
+- `Ntfy.kt`: the machine's optional phone alerts ("needs you", "ready") as one POST to an ntfy topic
+  ([SETUP.md](SETUP.md#7-phone-alerts-without-home-assistant-optional)), sent from `MachineService` on its own thread.
+- `Updates.kt`: the machine's once-a-day update check: the latest GitHub release's machine app
+  (`mcc-machine-<version>.apk`) against `BuildConfig.VERSION_NAME`; only shows a notice in Settings.
 - `RecipePublisher.kt`: the upload service's client: `POST /v1/recipes` ([RECIPE-UPLOAD.md](RECIPE-UPLOAD.md)) and
   `POST /v1/transcript`.
 
@@ -197,9 +201,11 @@ for 1.5 s after a tare. The board reports 0 g while the motor runs.
 |---|---|
 | idle | steady white (stock value 0,0,50) |
 | running | pulsing white; pulsing amber while heating |
+| last 10 s of a timed run | a tick each second, in the run's colour (not for turbo, open runs or runs of 20 s or less) |
 | recipe step paused | steady amber |
 | weighing target reached (≥ 95 %) | steady green |
 | run completed | green blink, 3 s |
+| a run left the bowl at 50 °C or more | slow amber-to-red breathing, also with the screen off, until the bowl cools below 50 °C, the lid opens or another run starts |
 | stopped by lid, board error or lost contact | red blink, 3 s |
 | board error present | red blink |
 | screen off, or no link to the board | off |
@@ -207,7 +213,8 @@ for 1.5 s after a tare. The board reports 0 g while the motor runs.
 
 Settings → Light and sound: **Animated light ring** (on by default) follows the blade speed and the heat, fills
 green while you weigh and plays a rainbow when a recipe ends; off keeps the plain colours above. **Ring
-brightness**: 25, 50 or 100 %.
+brightness**: 25, 50 or 100 %. The countdown and the hot bowl show with either setting; `mcc.machine.LedCues`
+decides them (tested in `machine/`).
 
 ## UI
 
