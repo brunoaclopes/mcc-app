@@ -1,0 +1,7 @@
+<resources>
+    <string name="sc_machine">Macchina</string>
+    <string name="sc_recipes">Ricette</string>
+    <string name="sc_list">Lista della spesa</string>
+    <string name="widget_desc">Stato della macchina, tempo rimasto e Stop</string>
+    <string name="share_import">Importa ricetta</string>
+</resources>
