@@ -38,6 +38,13 @@ class Settings:
     transcript_timeout: int  # seconds for one transcript request; longer audio finishes in the background
     max_audio_minutes: int
     cache_hours: int
+    # "git" (default): the recipes are a clone that is committed and pushed. "folder": the recipes are a plain folder
+    # (MCC_REPO_DIR holds recipes/ and images/) that a web server serves; no git, no ssh key. See docker/README.md.
+    store: str = "git"
+    tools_dir: Path | None = None   # holds tools/build_index.py and converters/ (default: the repository itself)
+    index_file: Path | None = None  # the served index.json, read for the tag names (default: <repo>/index.json)
+    bind: str = ""                  # address to listen on; empty = all (the all-in-one image listens on 127.0.0.1)
+    transcripts: bool = True        # MCC_TRANSCRIPTS=0: video transcripts are off, /v1/transcript answers 501
 
     @classmethod
     def from_env(cls, env=os.environ) -> "Settings":
@@ -48,9 +55,13 @@ class Settings:
         if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
             raise SystemExit("set MCC_TOKEN (the apps' upload token) or MCC_TOKEN_SHA256 (its SHA-256 hex digest)")
         data = Path(env.get("MCC_DATA_DIR") or "/data")
+        store = (env.get("MCC_STORE") or "git").strip().lower()
+        if store not in ("git", "folder"):
+            raise SystemExit(f"MCC_STORE must be git or folder, not {store!r}")
+        repo_dir = Path(env.get("MCC_REPO_DIR") or data / "repo")
         return cls(
             token_sha256=digest,
-            repo_dir=Path(env.get("MCC_REPO_DIR") or data / "repo"),
+            repo_dir=repo_dir,
             repo_url=(env.get("MCC_REPO_URL") or "").strip(),
             git_branch=(env.get("MCC_GIT_BRANCH") or "main").strip(),
             git_name=(env.get("MCC_GIT_NAME") or "mcc-upload").strip(),
@@ -68,4 +79,9 @@ class Settings:
             transcript_timeout=_int(env, "MCC_TRANSCRIPT_TIMEOUT", 600),
             max_audio_minutes=_int(env, "MCC_MAX_AUDIO_MINUTES", 30),
             cache_hours=_int(env, "MCC_CACHE_HOURS", 24),
+            store=store,
+            tools_dir=Path(env.get("MCC_TOOLS_DIR") or repo_dir),
+            index_file=Path(env.get("MCC_INDEX_FILE") or repo_dir / "index.json"),
+            bind=(env.get("MCC_BIND") or "").strip(),
+            transcripts=(env.get("MCC_TRANSCRIPTS") or "1").strip() != "0",
         )

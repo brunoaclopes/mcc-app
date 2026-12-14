@@ -3,7 +3,7 @@
 
   GET  /  and  /health   no auth, for Docker and uptime monitors
   POST /v1/recipes       add a recipe (pt + en) to the recipe repository   (docs/RECIPE-UPLOAD.md)
-  POST /v1/transcript    what is said in a cooking video                   (server/README.md)
+  POST /v1/transcript    what is said in a cooking video                   (server/README.md; MCC_TRANSCRIPTS=0 turns it off)
 
 Both POSTs need "Authorization: Bearer <MCC_TOKEN>". Settings: README.md and .env.example.
 """
@@ -59,7 +59,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.route() in ("", "/health"):
             return self.reply(200, {"ok": True, "version": VERSION,
-                                    "transcripts": {"whisper": bool(self.settings.whisper_host)}})
+                                    "transcripts": {"enabled": self.settings.transcripts,
+                                                    "whisper": bool(self.settings.whisper_host)}})
         self.reply(404, {"error": "not found"})
 
     def do_POST(self):
@@ -86,6 +87,8 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"null")
         except ValueError:
             return self.reply(422, {"error": "the body is not valid JSON"})
+        if route == "/v1/transcript" and not self.settings.transcripts:
+            return self.reply(501, {"error": "video transcripts are turned off on this server"})
         if route == "/v1/recipes":
             note = body.get("key", "-") if isinstance(body, dict) else "-"
             # optional: the same key on a retry returns the first upload's answer instead of adding a copy
@@ -109,8 +112,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    os.umask(0o077)
     s = Settings.from_env()
+    # folder mode: a web server (another user) reads the files written here, so they must be world-readable
+    os.umask(0o022 if s.store == "folder" else 0o077)
     Handler.settings = s
     Handler.uploader = Uploader(s)
     Handler.transcriber = Transcriber(s)
@@ -118,10 +122,11 @@ def main():
         Handler.uploader.sync()
     except Exception as e:  # noqa: BLE001 - the remote may be briefly unreachable; every upload syncs again
         log(f"initial sync of the recipe repository failed: {e}")
-    log(f"mcc-server {VERSION} on :{s.port}; repository {s.repo_dir} ({s.git_branch}); "
-        f"deploy command {'set' if s.deploy_cmd else 'none'}; "
-        f"speech-to-text {'on' if s.whisper_host else 'off'}")
-    ThreadingHTTPServer(("", s.port), Handler).serve_forever()
+    where = f"folder {s.repo_dir}" if s.store == "folder" else f"repository {s.repo_dir} ({s.git_branch}); " \
+        f"deploy command {'set' if s.deploy_cmd else 'none'}"
+    log(f"mcc-server {VERSION} on {s.bind or '*'}:{s.port}; {where}; "
+        f"transcripts {('on, speech-to-text ' + ('on' if s.whisper_host else 'off')) if s.transcripts else 'off'}")
+    ThreadingHTTPServer((s.bind, s.port), Handler).serve_forever()
 
 
 if __name__ == "__main__":

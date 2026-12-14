@@ -3,6 +3,9 @@
 Contract: docs/RECIPE-UPLOAD.md. Checks here first (key, one pt and one en, ids, machine limits, same structure and
 photo in both languages), then the repository's own tools/build_index.py decides, as the repository build does.
 The result is committed and pushed, and MCC_DEPLOY_CMD (if set) runs in the background.
+
+With MCC_STORE=folder (the all-in-one Docker image) there is no git: the recipe folder is checked with the same
+build_index.py in a scratch copy, and the files are written into it; the web server picks them up on its next check.
 """
 from __future__ import annotations
 
@@ -13,8 +16,10 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.request
 from pathlib import Path
@@ -26,12 +31,15 @@ KEY_RE = re.compile(r"^web-[a-z0-9-]{1,60}$")
 MAX_IMAGE = 10 * 1024 * 1024
 W, H = 640, 400  # photo size used by the recipe repository (tools/fetch_images.py)
 
-# obvious tag synonyms -> a tag the repository may have. A synonym is used only when the repository's index already
-# has that tag (written with "&" or "and"/"e", in any case), so every repository keeps its own tag names; anything
-# else is matched to the repository's tags case-insensitively, or kept as the AI wrote it.
+# obvious tag synonyms -> tags the repository may have (one name, or a tuple of names tried in order). A synonym is
+# used only when the repository's index already has that tag (written with "&" or "and"/"e", in any case), so every
+# repository keeps its own tag names; anything else is matched to the repository's tags case-insensitively, or kept
+# as the AI wrote it.
+_DIPS_EN = ("Sauces & dips", "Dips and spreads")
 TAG_SYNONYMS = {
     "en": {"vegetarian": "Vegetarian & Vegan", "vegan": "Vegetarian & Vegan", "dessert": "Desserts",
-           "sauce": "Sauces & dips", "sauces": "Sauces & dips", "dip": "Sauces & dips", "dips": "Sauces & dips",
+           "sauce": _DIPS_EN, "sauces": _DIPS_EN, "dip": _DIPS_EN, "dips": _DIPS_EN, "spread": _DIPS_EN,
+           "spreads": _DIPS_EN, "sauces & dips": "Dips and spreads", "soup": "Soups",
            "bread": "Baking", "cake": "Baking", "pastry": "Baking", "seafood": "Fish", "fish & seafood": "Fish",
            "salad": "Salads", "pasta & noodles": "Pasta", "noodles": "Pasta", "beef": "Meat", "pork": "Meat",
            "chicken": "Meat", "lamb": "Meat", "one pot": "One-Pot", "all in one": "All-in-One"},
@@ -39,6 +47,7 @@ TAG_SYNONYMS = {
            "doces": "Sobremesas", "molho": "Molhos", "pão": "Pastelaria e padaria", "bolos": "Pastelaria e padaria",
            "pastelaria": "Pastelaria e padaria", "marisco": "Peixe", "peixe e marisco": "Peixe", "salada": "Saladas",
            "massa": "Massas", "vaca": "Carne", "porco": "Carne", "frango": "Carne", "borrego": "Carne",
+           "sopa": "Sopas", "patê": "Patês e pastas", "patês": "Patês e pastas", "pastas": "Patês e pastas",
            "one pot": "One-Pot", "all in one": "All-in-One"},
 }
 
@@ -120,8 +129,10 @@ def _loose(tag: str) -> str:
 
 
 def map_tags(by_lang: dict, repo: Path):
+    """[repo] is the repository folder (its index.json), or the index.json file itself."""
+    index_file = repo if repo.suffix == ".json" else repo / "index.json"
     try:
-        index = json.loads((repo / "index.json").read_text(encoding="utf-8")).get("recipes") or []
+        index = json.loads(index_file.read_text(encoding="utf-8")).get("recipes") or []
     except (OSError, ValueError, AttributeError):
         index = []
     for lang, r in by_lang.items():
@@ -130,8 +141,10 @@ def map_tags(by_lang: dict, repo: Path):
         out = []
         for t in r.get("tags") or []:
             if isinstance(t, str) and t.strip():
-                synonym = TAG_SYNONYMS.get(lang, {}).get(t.strip().casefold())
-                out.append(known.get(_loose(t)) or (synonym and known.get(_loose(synonym))) or t.strip())
+                synonyms = TAG_SYNONYMS.get(lang, {}).get(t.strip().casefold()) or ()
+                synonyms = (synonyms,) if isinstance(synonyms, str) else synonyms
+                out.append(known.get(_loose(t)) or next((known[_loose(x)] for x in synonyms if _loose(x) in known), None)
+                           or t.strip())
         r["tags"] = list(dict.fromkeys(out))[:12]
 
 
@@ -213,6 +226,10 @@ class Uploader:
     def sync(self):
         """Makes the clone exactly the remote branch: nothing left over from an earlier failed upload."""
         repo = self.s.repo_dir
+        if self.s.store == "folder":
+            if not (repo / "recipes").is_dir():
+                raise RuntimeError(f"{repo}/recipes not found: mount the recipe folder (recipes/ and images/) there")
+            return
         if not (repo / ".git").exists():
             if not self.s.repo_url:
                 raise RuntimeError(f"{repo} is not a git clone and MCC_REPO_URL is not set")
@@ -238,6 +255,8 @@ class Uploader:
 
     def earlier(self, upload_key: str) -> dict | None:
         """The answer to an upload already committed with this key (the "Upload-Key:" line of its commit)."""
+        if self.s.store == "folder":
+            return self.remembered(upload_key)
         h = self.git("log", "-n", "1", "-F", f"--grep=Upload-Key: {upload_key}", "--format=%H",
                      f"origin/{self.s.git_branch}").stdout.strip()
         if not h:
@@ -250,6 +269,8 @@ class Uploader:
         return {"key": key, "ids": [f"{key}-{lang}" for lang in LANGUAGES]}
 
     def _add(self, body, upload_key: str | None = None) -> dict:
+        if self.s.store == "folder":
+            return self._add_folder(body, upload_key)
         repo = self.s.repo_dir
         self.sync()
         if upload_key:
@@ -287,6 +308,90 @@ class Uploader:
                 return {"key": key, "ids": [f"{key}-{lang}" for lang in LANGUAGES]}
             log(f"push rejected for {key} (attempt {attempt + 1}), retrying on the new {self.s.git_branch}")
         raise RuntimeError("could not push to the recipe repository")
+
+    # ------------------------------------------------------------ folder mode (no git)
+
+    def keys_file(self) -> Path:
+        return self.s.repo_dir / ".mcc-upload-keys.json"
+
+    def remembered(self, upload_key: str) -> dict | None:
+        """Folder mode: the answer to an upload already written with this Idempotency-Key, if its files are still there."""
+        try:
+            key = json.loads(self.keys_file().read_text(encoding="utf-8")).get(upload_key)
+        except (OSError, ValueError, AttributeError):
+            return None
+        if isinstance(key, str) and all((self.s.repo_dir / f"recipes/{key}-{lang}.json").is_file() for lang in LANGUAGES):
+            return {"key": key, "ids": [f"{key}-{lang}" for lang in LANGUAGES]}
+        return None
+
+    def remember(self, upload_key: str, key: str):
+        try:
+            try:
+                known = json.loads(self.keys_file().read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                known = {}
+            known = dict(list(known.items())[-199:]) if isinstance(known, dict) else {}
+            known[upload_key] = key
+            self.keys_file().write_text(json.dumps(known), encoding="utf-8")
+        except OSError as e:
+            log(f"could not remember the upload key: {e}")  # only a retry after a lost reply would add a second copy
+
+    def check_folder(self) -> str | None:
+        """Runs the recipe tools' build_index.py over a scratch copy of the folder (links to recipes/ and images/);
+        returns None when everything is valid, else its first complaint. The served index.json is not touched."""
+        repo = self.s.repo_dir
+        stage = Path(tempfile.mkdtemp(prefix="mcc-check-"))
+        try:
+            for name in ("recipes", "images"):
+                if (repo / name).is_dir():
+                    (stage / name).symlink_to(repo / name)
+            script = self.s.tools_dir / "tools" / "build_index.py"
+            b = subprocess.run([sys.executable, "-I", str(script), str(stage)], env=self.env, capture_output=True,
+                               text=True, timeout=300)
+            if b.returncode:
+                return next((ln.strip() for ln in (b.stderr or b.stdout).splitlines() if ln.strip()), "") \
+                    or "build_index.py failed"
+            return None
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+
+    def _add_folder(self, body, upload_key: str | None = None) -> dict:
+        repo = self.s.repo_dir
+        self.sync()
+        if upload_key:
+            done = self.remembered(upload_key)
+            if done:
+                log(f"upload {upload_key[:12]} was already added as {done['key']}")
+                return done
+        key, by_lang = check(body, self.s.tools_dir)
+        files = [repo / f"recipes/{key}-{lang}.json" for lang in LANGUAGES]
+        if any(f.exists() for f in files):
+            raise Problem(409, "a recipe with this key already exists")
+        map_tags(by_lang, self.s.index_file)
+        before = {p.name for p in (repo / "images").glob("*")} if (repo / "images").is_dir() else set()
+        rel = photo(by_lang, repo)
+        parts = [f.with_name(f".{f.name}.part") for f in files]
+        try:
+            for lang, part in zip(LANGUAGES, parts):  # both files appear together, never one alone
+                part.write_text(json.dumps(by_lang[lang], ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            for part, f in zip(parts, files):
+                part.replace(f)
+        except OSError as e:
+            raise RuntimeError(f"could not write to {repo}: {e} (is the folder writable by this container's user?)") from e
+        finally:
+            for part in parts:
+                part.unlink(missing_ok=True)
+        problem = self.check_folder()
+        if problem:
+            for f in files:
+                f.unlink(missing_ok=True)
+            if rel and Path(rel).name not in before:  # a photo another recipe already uses stays
+                (repo / rel).unlink(missing_ok=True)
+            raise Problem(422, f"the recipe repository rejected it: {problem[:200]}")
+        if upload_key:
+            self.remember(upload_key, key)
+        log(f"added {key} to {repo}; the recipe server shows it at its next check")
+        return {"key": key, "ids": [f"{key}-{lang}" for lang in LANGUAGES]}
 
     def deploy(self):
         """Runs MCC_DEPLOY_CMD in the background. While it runs, later uploads share one more run after it."""

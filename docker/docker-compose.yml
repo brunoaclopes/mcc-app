@@ -1,0 +1,26 @@
+# Recipe server + phone upload service in ONE container (no git, no video import). See README.md here.
+#
+#   1. put your recipes in a folder with recipes/ and images/ inside (recipe-repo/ has samples to start from)
+#   2. make a token:  openssl rand -base64 32   and put it in MCC_TOKEN
+#   3. set MCC_UID / MCC_GID to the owner of that folder (ls -ln) and the volume path below
+#   4. docker compose up -d --build
+#
+# The machine's recipe address and the phone's upload address are the same: http://<host>:8088
+# The build gets the code from GitHub, so this file works on its own (e.g. in a NAS's compose plugin). In a clone of
+# mcc-app, "context: .." with this file in docker/ builds from your local copy instead.
+services:
+  mcc:
+    build:
+      context: https://github.com/brunoaclopes/mcc-app.git#master
+      dockerfile: docker/all-in-one.Dockerfile
+    image: mcc-all-in-one:local
+    restart: unless-stopped
+    ports:
+      - "8088:80"
+    environment:
+      MCC_TOKEN: "change-me"          # the apps send it as "Authorization: Bearer <token>"; empty = recipe server only
+      MCC_UID: "1000"                 # owner of the recipe folder: ls -ln on the host
+      MCC_GID: "1000"
+      MCC_REINDEX_SECONDS: "60"
+    volumes:
+      - /path/to/my-recipes:/recipes  # read-write: the phone's uploads are written here

@@ -19,9 +19,9 @@ All replies are JSON. Errors are `{"error": "…"}` with a short message the app
 
 | Request | Auth | Replies |
 |---|---|---|
-| `GET /health` (and `/`) | none | `200 {"ok": true, "version": "…", "transcripts": {"whisper": true}}` |
+| `GET /health` (and `/`) | none | `200 {"ok": true, "version": "…", "transcripts": {"enabled": true, "whisper": true}}` |
 | `POST /v1/recipes` | Bearer token | the contract in [docs/RECIPE-UPLOAD.md](../docs/RECIPE-UPLOAD.md): `201 {"key", "ids"}`, `401`, `409` key exists, `413` over `MCC_MAX_BODY`, `422` invalid; an optional `Idempotency-Key` makes retries safe |
-| `POST /v1/transcript` | Bearer token | below |
+| `POST /v1/transcript` | Bearer token | below; `501` when `MCC_TRANSCRIPTS=0` |
 
 ### Transcripts
 
@@ -78,7 +78,12 @@ Environment variables; copy [`.env.example`](.env.example) to `.env`.
 | `MCC_SSH_KEY`, `MCC_SSH_KNOWN_HOSTS` | `/ssh/id_ed25519`, `/ssh/known_hosts` | The deploy key and the host keys it may connect to (below). |
 | `MCC_DEPLOY_CMD` | (none) | Run with `sh -c` in the repository folder after each push, in the background (below). |
 | `MCC_DATA_DIR` | `/data` | Writable: the clone, the transcript cache and temporary audio. |
+| `MCC_STORE` | `git` | `folder` = `MCC_REPO_DIR` is a plain folder with `recipes/` and `images/` that a web server serves: no git, no deploy key, no `MCC_DEPLOY_CMD`. New recipes are checked with `build_index.py` in a scratch copy, then written into the folder. Used by the all-in-one image ([docker/README.md](../docker/README.md)). |
+| `MCC_TOOLS_DIR` | `MCC_REPO_DIR` | Folder mode: the folder that holds `tools/build_index.py` and `converters/`. |
+| `MCC_INDEX_FILE` | `$MCC_REPO_DIR/index.json` | Folder mode: the served `index.json`, read for the repository's tag names. |
+| `MCC_BIND` | (all) | Address to listen on, e.g. `127.0.0.1`. |
 | `MCC_PORT` | `8080` | |
+| `MCC_TRANSCRIPTS` | `1` | `0` = video transcripts are off: `POST /v1/transcript` answers `501`, and `/health` says `"enabled": false`. |
 | `MCC_MAX_BODY` | `1048576` | Largest request, in bytes. |
 | `MCC_WHISPER_HOST` | (none) | Wyoming speech-to-text server. Empty = skip speech-to-text. |
 | `MCC_WHISPER_PORT` | `10300` | |
