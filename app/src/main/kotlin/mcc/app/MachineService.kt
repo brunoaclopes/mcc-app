@@ -90,6 +90,7 @@ class MachineService : Service() {
     @Volatile private var runner: RecipeRunner? = null
     @Volatile private var running = true
     private var worker: Thread? = null
+    private var simReceiver: android.content.BroadcastReceiver? = null
     private var mqtt: MqttBridge? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
@@ -120,6 +121,7 @@ class MachineService : Service() {
         startForeground(1, n)
         acquireWake()
         wifiWatchdog = WifiWatchdog(this).also { it.start() }
+        if (SimulatedPort.enabled) simReceiver = SimulatedPort.register(this)
         worker = Thread(::loop, "mcc-machine").also { it.start() }
         led.start()
         restartMqtt()
@@ -131,6 +133,7 @@ class MachineService : Service() {
 
     override fun onDestroy() {
         running = false
+        simReceiver?.let { unregisterReceiver(it) }; simReceiver = null
         worker?.interrupt()
         mqtt?.close()
         led.stop()
@@ -519,6 +522,11 @@ class MachineService : Service() {
 
     private fun loop() {
         while (running) {
+            if (SimulatedPort.enabled) {
+                Log.w(TAG, "emulator build: simulated power board")
+                SimulatedPort(SimulatedPort.board).use { port -> session(port) }
+                continue
+            }
             val holders = PortGuard.otherHolders(this, PORT)
             if (holders.isNotEmpty()) {
                 led.suspended = true
@@ -536,7 +544,7 @@ class MachineService : Service() {
         }
     }
 
-    private fun session(port: SerialPort) {
+    private fun session(port: BoardPort) {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY)
         led.suspended = false
         status = "connected"
@@ -563,7 +571,7 @@ class MachineService : Service() {
         try {
             while (running && reader.isAlive) {
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastGuard > 2_000) {
+                if (now - lastGuard > 2_000 && !SimulatedPort.enabled) {
                     lastGuard = now
                     val holders = PortGuard.otherHolders(this, PORT)
                     if (holders.isNotEmpty()) {

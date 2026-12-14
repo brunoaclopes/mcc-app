@@ -27,3 +27,6 @@ first to save a round trip:
     ./gradlew :link:test :machine:test :recipe:test :common:testDebugUnitTest :phone:testDebugUnitTest :app:assembleDebug :phone:assembleRelease
     (cd recipe-repo && python3 -m unittest discover -s tests && python3 tools/build_index.py)
     (cd server && python3 -m unittest)
+
+To try a change in the machine app without a machine, run it on an emulator with the power board simulated:
+[docs/EMULATOR.md](docs/EMULATOR.md).
