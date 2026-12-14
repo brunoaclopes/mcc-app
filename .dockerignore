@@ -1,0 +1,8 @@
+# Builds with the repository root as context (docker/all-in-one.Dockerfile) only need these.
+*
+!recipe-repo/converters
+!recipe-repo/tools
+!recipe-repo/docker
+!server/*.py
+!docker
+**/__pycache__

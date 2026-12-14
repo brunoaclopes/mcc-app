@@ -35,6 +35,16 @@ class Http(unittest.TestCase):
         self.assertEqual(400, self.post("-1")[0])
         self.assertEqual(400, self.post("abc")[0])
 
+    def test_transcripts_off_answers_501(self):
+        app.Handler.settings = Settings.from_env({"MCC_TOKEN": "t0k", "MCC_DATA_DIR": tempfile.mkdtemp(),
+                                                  "MCC_TRANSCRIPTS": "0"})
+        c = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=5)
+        c.request("POST", "/v1/transcript", body=b'{"url": "https://youtu.be/abcdefghijk"}',
+                  headers={"Authorization": "Bearer t0k"})
+        r = c.getresponse()
+        self.assertEqual(501, r.status)
+        c.close()
+
     def test_bad_idempotency_key(self):
         c = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=5)
         c.request("POST", "/v1/recipes", body=b'{"key": "web-x"}',

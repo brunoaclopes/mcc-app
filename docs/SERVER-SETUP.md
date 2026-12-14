@@ -23,6 +23,10 @@ Both images are built by this repository's GitHub Actions for `linux/amd64` and 
 (rebuilt weekly) and with each release's version ([RELEASING.md](RELEASING.md#image-tags)). Pin a version tag if
 you prefer updating by hand.
 
+Only want the recipe server and phone uploads, without git or video import? The all-in-one image in
+[`docker/`](../docker) does both in one container, on one port, writing straight into a recipe folder:
+[docker/README.md](../docker/README.md).
+
 Keep all of it on your home network. None of these services is meant to be reachable from the internet.
 
 ## 1. Your recipes repository
