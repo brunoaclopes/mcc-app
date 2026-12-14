@@ -30,6 +30,7 @@ as Home Assistant**, so it needs no server on the tablet and no Google services:
   original here).
 - **Cook along**: one step per page in big type, with the screen kept on. While the recipe is open on the machine,
   the pages follow the machine's step.
+- **Import from Mealie or Tandoor**: Settings → **Recipe manager** (type, server address, API token); then the import sheet has a "From Mealie/Tandoor" search. A picked recipe goes through the same import, review and machine limits as a pasted page.
 - **Recipe import**: share a recipe page or a cooking video (YouTube, TikTok, Instagram reels, Vimeo, Facebook) to
   the app, or paste text. The AI server turns it into a machine recipe in both languages; you review the changes it
   made to fit the machine, ask for corrections, then **add it to the recipe server** (through the upload service) or

@@ -51,9 +51,9 @@ class AiClient(private val address: String, private val model: String, private v
     /**
      * [input] is a web address or pasted recipe text. [lang] is "pt" or "en". [served] is the video's text from the
      * upload service ([isVideo] links); without it a YouTube video is read from its page (title and description),
-     * and other links as web pages.
+     * and other links as web pages. [link]: where pasted text came from (a recipe manager's recipe), kept as its source.
      */
-    fun importRecipe(input: String, lang: String, served: Video? = null): Import {
+    fun importRecipe(input: String, lang: String, served: Video? = null, link: String? = null): Import {
         val isUrl = input.startsWith("http://") || input.startsWith("https://")
         val video = if (isUrl) youtubeId(input) else null
         val (source, photo) = when {
@@ -62,14 +62,15 @@ class AiClient(private val address: String, private val model: String, private v
             isUrl -> http("GET", input, null, 20_000, ai = false).let { pageText(it) to pageImage(it, input) }
             else -> input to null
         }
+        val from = if (isUrl) input else link?.takeIf { it.startsWith("http") }
         val user = "Recipe language: ${if (lang == "pt") "European Portuguese (pt-PT)" else "English"}.\n" +
-            (if (input.startsWith("http")) "Source URL: $input\n" else "") + "\n" + source.take(MAX_INPUT)
+            (if (from != null) "Source URL: $from\n" else "") + "\n" + source.take(MAX_INPUT)
         val messages = mutableListOf(msg("system", SYSTEM), msg("user", user))
         var last: String? = null
         repeat(2) { attempt ->
             val reply = chat(messages)
             val problem = try {
-                return finish(reply, overrides(lang, input, photo)).copy(prompt = user, videoSource = served?.source, partial = served?.partial == true)
+                return finish(reply, overrides(lang, from, photo)).copy(prompt = user, videoSource = served?.source, partial = served?.partial == true)
             } catch (e: AiException) { throw e } catch (e: Exception) { e.message ?: "invalid" }
             last = problem
             if (attempt == 0) { messages += msg("assistant", reply); messages += msg("user", "That JSON was rejected: $problem\nReply with the corrected JSON object only.") }
@@ -78,7 +79,7 @@ class AiClient(private val address: String, private val model: String, private v
     }
 
     /** Fields the app sets itself, whatever the AI wrote: format, id, language, photo and source. */
-    private fun overrides(lang: String, input: String, photo: String?): (JsonObject) -> Map<String, kotlinx.serialization.json.JsonElement> = { obj ->
+    private fun overrides(lang: String, from: String?, photo: String?): (JsonObject) -> Map<String, kotlinx.serialization.json.JsonElement> = { obj ->
         val title = obj["title"]?.jsonPrimitive?.content ?: "recipe"
         val slug = java.text.Normalizer.normalize(title.lowercase(), java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "recipe" }
@@ -90,7 +91,7 @@ class AiClient(private val address: String, private val model: String, private v
             "image" to JsonPrimitive(photo), // the page's own photo (cached on first view), or none
             "source" to buildJsonObject {
                 put("kind", "ai-import")
-                if (input.startsWith("http")) put("url", input.take(500))
+                if (from != null) put("url", from.take(500))
             },
         )
     }

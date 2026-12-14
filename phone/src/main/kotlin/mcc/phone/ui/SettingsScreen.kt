@@ -109,6 +109,9 @@ fun SettingsScreen(modifier: Modifier) {
     var aiKey by remember { mutableStateOf(p.aiKey) }
     var pubUrl by remember { mutableStateOf(p.publishUrl) }
     var pubToken by remember { mutableStateOf(p.publishToken) }
+    var mgrKind by remember { mutableStateOf(p.managerKind) }
+    var mgrUrl by remember { mutableStateOf(p.managerUrl) }
+    var mgrToken by remember { mutableStateOf(p.managerToken) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var bg by remember { mutableStateOf(p.background) }
     var live by remember { mutableStateOf(p.live) }
@@ -174,6 +177,23 @@ fun SettingsScreen(modifier: Modifier) {
                         ui.say(r.fold({ L.s.aiOk(it.size) }, { L.s.aiFailed(it.message ?: "") }))
                     }
                 }, modifier = Modifier.fillMaxWidth(), shape = smooth(16.dp)) { Text(S.testAi) }
+            }
+        }
+
+        Glass(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Label(S.managerTitle, Mc.amber, Icon.SPARK)
+                Text(S.managerHelp, style = MaterialTheme.typography.bodySmall, color = Mc.text2)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("" to S.managerOff) .plus(mcc.recipe.online.RecipeManagers.Kind.values().map { it.name to it.label }).forEach { (k, name) ->
+                        FilterChip(selected = mgrKind == k, onClick = { mgrKind = k; p.managerKind = k }, label = { Text(name) },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Mc.amber, selectedLabelColor = Mc.onAccent))
+                    }
+                }
+                if (mgrKind.isNotEmpty()) {
+                    Field(S.managerAddress, mgrUrl, { mgrUrl = it; p.managerUrl = it }, "https://mealie.example.com")
+                    Field(S.managerToken, mgrToken, { mgrToken = it; p.managerToken = it }, password = true)
+                }
             }
         }
 

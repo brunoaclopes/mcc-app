@@ -48,6 +48,8 @@ class PhoneStrings(private val tx: Texts) {
     val publish = tx["phone.publish"]; val keepOnPhone = tx["phone.keepOnPhone"]; val discard = tx["phone.discard"]; val publishHelp = tx["phone.publishHelp"]; val publishOff = tx["phone.publishOff"]
     fun publishFailed(m: String) = tx.f("phone.publishFailed", "m" to m); fun published(t: String) = tx.f("phone.published", "t" to t); fun publishedPending(t: String) = tx.f("phone.publishedPending", "t" to t)
     fun savedOnPhone(t: String) = tx.f("phone.savedOnPhone", "t" to t); val noSecondLanguage = tx["phone.noSecondLanguage"]; val importNotSet = tx["phone.importNotSet"]; val openSettings = tx["phone.openSettings"]
+    val managerTitle = tx["phone.managerTitle"]; val managerHelp = tx["phone.managerHelp"]; val managerOff = tx["phone.managerOff"]; val managerAddress = tx["phone.managerAddress"]; val managerToken = tx["phone.managerToken"]; val managerNoResults = tx["phone.managerNoResults"]; val managerBack = tx["phone.managerBack"]
+    fun managerFrom(n: String) = tx.f("phone.managerFrom", "name" to n); fun managerSearch(n: String) = tx.f("phone.managerSearch", "name" to n); fun managerFailed(m: String) = tx.f("phone.managerFailed", "message" to m)
     val importSettings = tx["phone.importSettings"]; val importSettingsHelp = tx["phone.importSettingsHelp"]; val publishAddress = tx["phone.publishAddress"]; val publishToken = tx["phone.publishToken"]
     val testAi = tx["phone.testAi"]
     val feedbackLabel = tx["phone.feedbackLabel"]; val feedbackHint = tx["phone.feedbackHint"]; val feedbackSend = tx["phone.feedbackSend"]; fun revised(n: Int) = tx.plural("phone.revised", n)
