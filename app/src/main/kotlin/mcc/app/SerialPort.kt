@@ -5,15 +5,22 @@ import android.system.Os
 import java.io.Closeable
 import java.io.IOException
 
+/** The link to the power board: the serial port, or on an emulator a [SimulatedPort]. */
+interface BoardPort : Closeable {
+    /** Bytes read into [buf]; 0 on timeout (~200 ms); negative when the port is gone. */
+    fun read(buf: ByteArray): Int
+    fun write(frame: ByteArray)
+}
+
 /** Raw serial port opened via JNI (termios raw, fixed baud). */
-class SerialPort private constructor(private val pfd: ParcelFileDescriptor) : Closeable {
+class SerialPort private constructor(private val pfd: ParcelFileDescriptor) : BoardPort {
     /**
      * Returns bytes read, 0 on timeout (~200 ms, VTIME). Uses Os.read because FileInputStream treats a
      * 0-byte read as end-of-file.
      */
-    fun read(buf: ByteArray): Int = Os.read(pfd.fileDescriptor, buf, 0, buf.size)
+    override fun read(buf: ByteArray): Int = Os.read(pfd.fileDescriptor, buf, 0, buf.size)
 
-    fun write(frame: ByteArray) {
+    override fun write(frame: ByteArray) {
         var off = 0
         while (off < frame.size) off += Os.write(pfd.fileDescriptor, frame, off, frame.size - off)
     }

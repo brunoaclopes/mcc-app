@@ -3,6 +3,8 @@ plugins {
     kotlin("plugin.serialization")
 }
 
+val emulator = providers.gradleProperty("mccEmulator").isPresent
+
 android {
     namespace = "mcc.app"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -19,6 +21,7 @@ android {
         // test releases (tags vX.Y.Z-test.N) add "-test.N"; the versionCode stays, so the final release installs over it
         versionNameSuffix = providers.gradleProperty("mccVersionSuffix").orNull
         ndk { abiFilters += "armeabi-v7a" }
+        buildConfigField("boolean", "SIMULATED_BOARD", "false")
     }
 
     signingConfigs {
@@ -32,12 +35,22 @@ android {
     }
 
     buildTypes {
-        getByName("debug") { signingConfig = signingConfigs.getByName("aospPlatform") }
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("aospPlatform")
+            // -PmccEmulator: a debug build for an x86_64 emulator, with the power board simulated (docs/EMULATOR.md)
+            if (emulator) {
+                buildConfigField("boolean", "SIMULATED_BOARD", "true")
+                ndk { abiFilters += "x86_64" }
+            }
+        }
         getByName("release") {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("aospPlatform")
         }
     }
+
+    // the emulator has no system uid to share: its debug manifest drops android:sharedUserId
+    if (emulator) sourceSets.getByName("debug").manifest.srcFile("src/emulator/AndroidManifest.xml")
 
     externalNativeBuild {
         ndkBuild { path = file("src/main/jni/Android.mk") }
