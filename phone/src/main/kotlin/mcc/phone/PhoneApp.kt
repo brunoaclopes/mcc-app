@@ -29,6 +29,7 @@ class PhoneApp : Application() {
         shopping = Shopping(prefs)
         notifier = Notifier(this)
         notifier.channels()
+        ReadyByAlarm.schedule(this)
         // event notifications: whenever the link is up (in the background via LinkService, or while the app is open)
         scope.launch { LinkClient.events.collect { notifier.event(it) } }
         // widget + Quick Settings tile follow the machine (throttled: state arrives every second while cooking)

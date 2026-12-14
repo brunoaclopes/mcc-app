@@ -158,6 +158,20 @@ class Strings(private val tx: Texts) {
     val youNeed = tx["youNeed"]; val notesWord = tx["notesWord"]
     fun ingredientsFor(r: mcc.recipe.Recipe?) = ingredients
     fun notesFor(r: mcc.recipe.Recipe?) = if (kind(r) == 0) converterNotes else notesWord
+    // notes after cooking ("How was it?")
+    val noteTitle = tx["noteTitle"]; val noteBody = tx["noteBody"]; val noteHint = tx["noteHint"]; val noteSave = tx["noteSave"]
+    val noteSaved = tx["noteSaved"]; val noteDeleted = tx["noteDeleted"]; fun noteYours(date: String) = tx.f("noteYours", "date" to date)
+    val noteDelete = tx["noteDelete"]; val noteDeleteBody = tx["noteDeleteBody"]; val noteEdit = tx["noteEdit"]; val noteAdd = tx["noteAdd"]
+    fun noteChip(c: mcc.app.RecipeNotes.Chip) = tx["note." + c.code]
+    /** A note's date, short: "12 Dec". */
+    fun noteDate(at: Long) = java.text.SimpleDateFormat("d MMM", locale).format(java.util.Date(at))
+    // "Ready by…"
+    val readyBy = tx["readyBy"]; fun readyByBody(time: String) = tx.f("readyByBody", "time" to time); fun readyByStart(t: String) = tx.f("readyByStart", "t" to t)
+    fun readyByLate(t: String) = tx.f("readyByLate", "t" to t); val readyByRemind = tx["readyByRemind"]
+    fun readyBySet(recipe: String, t: String) = tx.f("readyBySet", "recipe" to recipe, "t" to t); val readyByCancel = tx["readyByCancel"]; val readyByCancelled = tx["readyByCancelled"]
+    fun readyByLine(start: String, ready: String) = tx.f("readyByLine", "start" to start, "ready" to ready)
+    fun readyByNow(recipe: String, t: String) = tx.f("readyByNow", "recipe" to recipe, "t" to t); fun readyByLabel(t: String) = tx.f("readyByLabel", "t" to t)
+    val readyByOpen = tx["readyByOpen"]
     val startProgram = tx["startProgram"]; val startCleaning = tx["startCleaning"]; val doneProgram = tx["doneProgram"]; val doneCleaning = tx["doneCleaning"]
     val finishedProgram = tx["finishedProgram"]; val finishedCleaning = tx["finishedCleaning"]
     /** Wording by what is loaded: the cleaning program, another program, or a recipe. */

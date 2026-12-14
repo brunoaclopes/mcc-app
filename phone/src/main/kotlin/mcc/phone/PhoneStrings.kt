@@ -35,6 +35,7 @@ class PhoneStrings(private val tx: Texts) {
     val machineHere = tx["phone.machineHere"]; val noRecipeLoaded = tx["phone.noRecipeLoaded"]; val saved = tx["phone.saved"]
     val language = tx["phone.language"]; val systemDefault = tx["phone.systemDefault"]
     val greetMorning = tx["phone.greetMorning"]; val greetAfternoon = tx["phone.greetAfternoon"]; val greetEvening = tx["phone.greetEvening"]
+    val readyByNoNotif = tx["phone.readyByNoNotif"]
     val cookMode = tx["phone.cookMode"]; val cookModeHelp = tx["phone.cookModeHelp"]; fun bought(n: Int, total: Int) = tx.f("phone.bought", "n" to n, "total" to total); val featured = tx["phone.featured"]
     val look = tx["phone.look"]; val wallpaperColors = tx["phone.wallpaperColors"]; val wallpaperColorsHelp = tx["phone.wallpaperColorsHelp"]
     val keepRecipe = tx["phone.keepRecipe"]; val cancelRecipe = tx["phone.cancelRecipe"]; val cancelRecipeTitle = tx["phone.cancelRecipeTitle"]; val cancelRecipeText = tx["phone.cancelRecipeText"]

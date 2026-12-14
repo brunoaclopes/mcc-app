@@ -92,6 +92,10 @@ Design tokens (`ui/Theme.kt`), line icons, cover illustrations, the custom Canva
   user's request (an improved copy has source `ai-tweak` with the original's key as `ref`, and `RecipeStore` and
   `tools/build_index.py` show it instead of the original). Every result goes through `Recipe.parse` and `RecipeFit`.
 - `Favourites.kt`: favourite recipe keys in the app's preferences (both apps; Home and the Favourites filter).
+- `RecipeNotes.kt`: the "How was it?" note of each recipe, in the app's preferences (both apps, each its own).
+- `ReadyBy.kt`: "Ready by…": the start time for a time to eat, the default time (the next half hour), and the
+  reminder saved in the preferences (the machine calls it out on Home, the phone with a notification).
+- `ui/RecipeSearch.kt`: the recipe search of both apps (accents, word starts, Damerau-Levenshtein typos, ranking).
 - `Ntfy.kt`: the machine's optional phone alerts ("needs you", "ready") as one POST to an ntfy topic
   ([SETUP.md](SETUP.md#7-phone-alerts-without-home-assistant-optional)), sent from `MachineService` on its own thread.
 - `Updates.kt`: the machine's once-a-day update check: the latest GitHub release's machine app
