@@ -158,6 +158,20 @@ class Strings(private val tx: Texts) {
     val youNeed = tx["youNeed"]; val notesWord = tx["notesWord"]
     fun ingredientsFor(r: mcc.recipe.Recipe?) = ingredients
     fun notesFor(r: mcc.recipe.Recipe?) = if (kind(r) == 0) converterNotes else notesWord
+    // notes after cooking ("How was it?")
+    val noteTitle = tx["noteTitle"]; val noteBody = tx["noteBody"]; val noteHint = tx["noteHint"]; val noteSave = tx["noteSave"]
+    val noteSaved = tx["noteSaved"]; val noteDeleted = tx["noteDeleted"]; fun noteYours(date: String) = tx.f("noteYours", "date" to date)
+    val noteDelete = tx["noteDelete"]; val noteDeleteBody = tx["noteDeleteBody"]; val noteEdit = tx["noteEdit"]; val noteAdd = tx["noteAdd"]
+    fun noteChip(c: mcc.app.RecipeNotes.Chip) = tx["note." + c.code]
+    /** A note's date, short: "12 Dec". */
+    fun noteDate(at: Long) = java.text.SimpleDateFormat("d MMM", locale).format(java.util.Date(at))
+    // "Ready by…"
+    val readyBy = tx["readyBy"]; fun readyByBody(time: String) = tx.f("readyByBody", "time" to time); fun readyByStart(t: String) = tx.f("readyByStart", "t" to t)
+    fun readyByLate(t: String) = tx.f("readyByLate", "t" to t); val readyByRemind = tx["readyByRemind"]
+    fun readyBySet(recipe: String, t: String) = tx.f("readyBySet", "recipe" to recipe, "t" to t); val readyByCancel = tx["readyByCancel"]; val readyByCancelled = tx["readyByCancelled"]
+    fun readyByLine(start: String, ready: String) = tx.f("readyByLine", "start" to start, "ready" to ready)
+    fun readyByNow(recipe: String, t: String) = tx.f("readyByNow", "recipe" to recipe, "t" to t); fun readyByLabel(t: String) = tx.f("readyByLabel", "t" to t)
+    val readyByOpen = tx["readyByOpen"]
     val startProgram = tx["startProgram"]; val startCleaning = tx["startCleaning"]; val doneProgram = tx["doneProgram"]; val doneCleaning = tx["doneCleaning"]
     val finishedProgram = tx["finishedProgram"]; val finishedCleaning = tx["finishedCleaning"]
     /** Wording by what is loaded: the cleaning program, another program, or a recipe. */
@@ -238,6 +252,14 @@ class Strings(private val tx: Texts) {
     fun themeHelp(auto: Boolean, day: Boolean, sunrise: String, sunset: String) =
         tx.f(if (auto) "themeHelp.auto" else "themeHelp.fixed", "sunrise" to sunrise, "sunset" to sunset, "now" to tx[if (day) "themeHelp.day" else "themeHelp.night"])
     fun loopStats(avg: Long, max: Long, late: Int) = tx.f("loopStats", "avg" to avg, "max" to max, "late" to late)
+    val ntfyTitle = tx["ntfyTitle"]; val ntfyHelp = tx["ntfyHelp"]; val ntfyServer = tx["ntfyServer"]; val ntfyTopic = tx["ntfyTopic"]
+    val ntfyTopicHint = tx["ntfyTopicHint"]; val ntfyToken = tx["ntfyToken"]; val ntfyTokenHint = tx["ntfyTokenHint"]; val ntfyTest = tx["ntfyTest"]
+    val ntfySaved = tx["ntfySaved"]; val ntfySending = tx["ntfySending"]; val ntfySent = tx["ntfySent"]; fun ntfyFailed(why: String) = tx.f("ntfyFailed", "why" to why)
+    val alertTestTitle = tx["alertTestTitle"]; val alertTestText = tx["alertTestText"]; val alertFinished = tx["alertFinished"]
+    fun alertFinishedText(recipe: String) = tx.f("alertFinishedText", "recipe" to recipe); fun alertNeedsYou(recipe: String) = tx.f("alertNeedsYou", "recipe" to recipe)
+    val updateSetting = tx["updateSetting"]; val updateHelp = tx["updateHelp"]; val updates = tx["updates"]
+    val updateUpToDate = tx["updateUpToDate"]; val updateUnknown = tx["updateUnknown"]; fun updateAvailable(v: String) = tx.f("updateAvailable", "v" to v)
+    fun updateAvailableHelp(tag: String, url: String) = tx.f("updateAvailableHelp", "tag" to tag, "url" to url)
 
     // service / machine messages
     val notificationTitle = tx["notificationTitle"]; val notificationText = tx["notificationText"]

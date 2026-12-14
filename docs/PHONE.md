@@ -23,6 +23,12 @@ as Home Assistant**, so it needs no server on the tablet and no Google services:
   the current step and follows along. **Open on the machine** shows the recipe on the machine's Cook screen, ready
   to cook: it never starts anything.
 - **Favourites**: the star on a recipe page; favourites show first in Recipes and as a filter.
+- **Search** forgives accents and small typos ("bacalau" finds Bacalhau) and also looks at the ingredients, as on
+  the machine.
+- **Notes**: "How was it?" on a recipe page (quick verdicts and a line of text), kept on the phone and shown the next
+  time the recipe opens.
+- **Ready by…**: on a recipe page, pick when to eat; the app shows when to start and sends a notification then
+  (an inexact alarm: it may come a minute late, and needs no special permission).
 - **Accessories**: the recipe page lists the original accessories it uses, and each step shows what to put in or take
   out (also in cook along).
 - **Improve with AI**: the spark on a recipe page; say what to change and review the result like an import, then add

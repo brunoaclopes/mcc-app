@@ -128,7 +128,7 @@ class HomeScreen(app: AppUi) : Screen(app) {
 
         // ---- row 2: cooking | quick start | programs
         val row2 = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-        val cook = FrameLayout(c).apply { setOnClickListener { if (app.service?.recipe != null) app.go("cook") else app.go("recipes") } }.also { tiles.add(it) }
+        val cook = FrameLayout(c).apply { setOnClickListener { onCookTile() } }.also { tiles.add(it) }
         cookImage = RoundImage(c, 24f).apply { scrim = 0.95f; scrimLeft = true; scrimColor = 0xF5000000.toInt() }
         cook.addView(cookImage, FrameLayout.LayoutParams(-1, -1))
         val cl = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(T.dp(22), T.dp(20), T.dp(22), T.dp(20)) }
@@ -139,9 +139,17 @@ class HomeScreen(app: AppUi) : Screen(app) {
         cl.addView(cookSub)
         cl.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
         cookCta = HoldButton(c).apply { label = S.browseRecipes; icon = Icon.NEXT; holdMillis = 0; style(T.AMBER, T.EMBER)
-            onConfirm = { if (app.service?.recipe != null) app.go("cook") else app.go("recipes") } }
+            onConfirm = { onCookTile() } }
         cl.addView(cookCta, LinearLayout.LayoutParams(T.dp(240), T.dp(50)))
         cook.addView(cl)
+        // a "Ready by…" reminder on the tile can be dropped from here
+        planClose = FrameLayout(c).apply {
+            background = T.pressable(T.round(0xA6000000.toInt(), 22, 0x40FFFFFF, 1)); visibility = View.GONE
+            addView(IconView(c, Icon.CLOSE, T.ON_PHOTO, 2.4f), FrameLayout.LayoutParams(T.dp(18), T.dp(18), Gravity.CENTER))
+            setOnClickListener { app.prefs.readyBy = null; app.notify(S.readyByCancelled) }
+            T.press(this)
+        }
+        cook.addView(planClose, FrameLayout.LayoutParams(T.dp(44), T.dp(44), Gravity.TOP or Gravity.END).apply { topMargin = T.dp(14); rightMargin = T.dp(14) })
         T.press(cook)
         row2.addView(cook, lp(2f, true))
 
@@ -187,6 +195,36 @@ class HomeScreen(app: AppUi) : Screen(app) {
 
     fun onIndex() { fillQuick() }
 
+    private lateinit var planClose: View
+
+    /** The "Ready by…" reminder still ahead, if any (dropped once its time to eat has passed). */
+    private fun plan(): mcc.app.ReadyBy.Plan? {
+        val p = app.prefs.readyBy ?: return null
+        if (p.readyAt <= System.currentTimeMillis()) { app.prefs.readyBy = null; return null }
+        return p
+    }
+
+    /** The cooking tile: the recipe under way, else the reminder's recipe, else Recipes. */
+    private fun onCookTile() {
+        val p = plan()
+        when {
+            app.service?.recipe != null -> app.go("cook")
+            p != null -> openPlanned(p)
+            else -> app.go("recipes")
+        }
+    }
+
+    /** Loads the reminder's recipe on the Cook screen (in the recipe language, the other one if that is all there is). */
+    private fun openPlanned(p: mcc.app.ReadyBy.Plan) {
+        val key = mcc.app.recipeKey(p.recipeId)
+        mcc.recipe.Programs.all().firstOrNull { it.id == p.recipeId }?.let { app.cook(it); return }
+        val e = app.index?.visible(S.recipeLanguage)?.firstOrNull { mcc.app.recipeKey(it.id) == key } ?: run { app.go("recipes"); return }
+        Thread {
+            val r = runCatching { app.store.loadRecipe(e) }
+            view.post { r.fold(onSuccess = { app.cook(it) }, onFailure = { app.notify(S.cannotOpen(it.message ?: ""), Notice.ERROR) }) }
+        }.start()
+    }
+
     private lateinit var quickList: LinearLayout
     private var quickKey = ""
 
@@ -204,7 +242,7 @@ class HomeScreen(app: AppUi) : Screen(app) {
             quickList.addView(label(S.tagFavourites, T.AMBER).apply { setPadding(0, 0, 0, T.dp(2)) })
             favs.forEach { e -> row(quickRow(e.title, e.image, e.totalMinutes) { openFavourite(e) }) }
         }
-        quickList.addView(label(if (lang == "pt") mcc.recipe.Programs.TAG_PT else mcc.recipe.Programs.TAG_EN).apply { setPadding(0, if (favs.isEmpty()) 0 else T.dp(14), 0, T.dp(2)) })
+        quickList.addView(label(S.navPrograms).apply { setPadding(0, if (favs.isEmpty()) 0 else T.dp(14), 0, T.dp(2)) })
         mcc.recipe.Programs.cooking().filter { it.language == lang }.forEach { r -> row(programRow(r)) }
     }
 
@@ -347,7 +385,19 @@ class HomeScreen(app: AppUi) : Screen(app) {
             cookCta.label = S.continueLabel
             cookLabel.put(S.cooking.uppercase(S.locale))
             if (cookImageFor != r.id) { cookImageFor = r.id; ImageLoader.load(app.store, r.image, cookImage, T.dp(560)) }
+            planClose.visibility = View.GONE
+        } else if (plan() != null) {
+            val p = plan()!!
+            val clock = { t: Long -> RecipeExtras.clock(t) }
+            cookLabel.put(S.readyByLabel(clock(p.readyAt)).uppercase(S.locale))
+            cookTitle.put(p.title)
+            cookSub.put(if (System.currentTimeMillis() >= p.startAt) S.readyByNow(p.title, clock(p.readyAt)) else S.readyByStart(clock(p.startAt)))
+            cookCta.label = S.readyByOpen
+            planClose.visibility = View.VISIBLE
+            val e = app.index?.visible(S.recipeLanguage)?.firstOrNull { mcc.app.recipeKey(it.id) == mcc.app.recipeKey(p.recipeId) }
+            if (e?.image != null && cookImageFor != e.id) { cookImageFor = e.id; ImageLoader.load(app.store, e.image, cookImage, T.dp(560)) }
         } else {
+            planClose.visibility = View.GONE
             cookTitle.put(S.whatCooking)
             cookSub.put(S.recipesTapBrowse(app.index?.visible(S.recipeLanguage)?.size ?: 0))
             cookCta.label = S.browseRecipes

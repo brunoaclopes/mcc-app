@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mcc.recipe.Recipe
 import mcc.recipe.RecipeIndex
+import mcc.app.ui.visible
 
 /** The recipe index from the repository (shared [mcc.app.RecipeStore]: same files and cache rules as the machine). */
 object Recipes {
@@ -45,6 +46,32 @@ object Recipes {
             }
             val (idx, warn) = withContext(Dispatchers.IO) { app.store.loadIndex(force) }
             _state.value = State(visible(idx), false, warn ?: if (app.prefs.repoUrl.isBlank() && !app.prefs.onlineRecipes && !app.prefs.moulinexRecipes) P.s.noRepo else null)
+            indexIngredients()
+        }
+    }
+
+    /** Recipe id -> the words of its ingredients ([mcc.app.ui.RecipeSearch.words]), so the search finds "chicken, rice". */
+    private val _ingredients = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    val ingredients: StateFlow<Map<String, List<String>>> = _ingredients
+    @Volatile private var indexing = false
+
+    /** Reads every recipe once in the background, as the machine does (online ones only once opened: never the whole catalogue). */
+    private fun indexIngredients() {
+        if (indexing) return
+        indexing = true
+        val entries = _state.value.index.visible(mcc.app.i18n.L.s.recipeLanguage)
+        PhoneApp.app.scope.launch(Dispatchers.IO) {
+            val found = HashMap(_ingredients.value)
+            var fresh = 0
+            for (e in entries) {
+                if (e.id in found) continue
+                val r = runCatching { PhoneApp.app.store.loadRecipe(e, download = false) }.getOrNull() ?: continue
+                found[e.id] = mcc.app.ui.RecipeSearch.words(r.ingredients.flatMap { g -> g.items.map { it.text } }.joinToString(" | "))
+                // publish now and then, so a search typed meanwhile improves as the recipes are read
+                if (++fresh % 100 == 0) _ingredients.value = HashMap(found)
+            }
+            _ingredients.value = found
+            indexing = false
         }
     }
 

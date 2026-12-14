@@ -146,8 +146,8 @@ class RecipesScreen(app: AppUi) : Screen(app) {
         indexIngredients()
     }
 
-    /** A recipe as the list filters it: its categories (one name each) and its title and categories folded. */
-    private class Row(val e: RecipeIndex.Entry, val tags: Set<String>, val hay: String)
+    /** A recipe as the list filters it: its categories (one name each) and what the search reads (title and categories). */
+    private class Row(val e: RecipeIndex.Entry, val tags: Set<String>, val doc: RecipeSearch.Doc)
 
     private var rowsOf: Pair<RecipeIndex, String>? = null
     private var rowsCache: List<Row> = emptyList()
@@ -159,7 +159,7 @@ class RecipesScreen(app: AppUi) : Screen(app) {
         rowsOf?.let { (i, l) -> if (i === idx && l == lang) return rowsCache }
         rowsCache = idx.visible(lang).map { e ->
             val tags = e.tags.mapTo(LinkedHashSet()) { canonicalTag(it) }
-            Row(e, tags, fold(e.title) + " | " + tags.joinToString(" | ") { fold(it) })
+            Row(e, tags, RecipeSearch.Doc(e.title, tags))
         }
         rowsOf = idx to lang
         return rowsCache
@@ -167,8 +167,8 @@ class RecipesScreen(app: AppUi) : Screen(app) {
 
     // ---- "what can I make": the search also looks at the ingredients of every recipe
 
-    /** Recipe id -> its ingredients, folded (lower case, no accents). Filled in the background. */
-    private val ingredientsById = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** Recipe id -> the words of its ingredients ([RecipeSearch.words]). Filled in the background. */
+    private val ingredientsById = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
     @Volatile private var indexing = false
 
     /** Reads every recipe once (downloading the ones not cached yet) and keeps its ingredient text for the search. */
@@ -182,7 +182,7 @@ class RecipesScreen(app: AppUi) : Screen(app) {
                 if (ingredientsById.containsKey(e.id)) continue
                 // online recipes count once opened: reading them all here would download the whole catalogue
                 val r = runCatching { app.store.loadRecipe(e, download = false) }.getOrNull() ?: continue
-                ingredientsById[e.id] = fold(r.ingredients.flatMap { g -> g.items.map { it.text } }.joinToString(" | "))
+                ingredientsById[e.id] = RecipeSearch.words(r.ingredients.flatMap { g -> g.items.map { it.text } }.joinToString(" | "))
                 added++
             }
             indexing = false
@@ -191,15 +191,8 @@ class RecipesScreen(app: AppUi) : Screen(app) {
         }, "mcc-ingredients").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
 
-    private val marks by lazy { Regex("\\p{M}+") }
-    private fun fold(s: String) = marks.replace(java.text.Normalizer.normalize(s.lowercase(S.locale), java.text.Normalizer.Form.NFD), "")
-
-    /** Every comma-separated term must be in the title, a tag or an ingredient: "frango, arroz" = recipes with both. */
-    private fun matches(r: Row, terms: List<String>): Boolean {
-        if (terms.isEmpty()) return true
-        val ingredients = ingredientsById[r.e.id]
-        return terms.all { it in r.hay || (ingredients != null && it in ingredients) }
-    }
+    /** How well a recipe matches ([RecipeSearch]: every comma-separated term in the title, a tag or an ingredient). */
+    private fun score(r: Row, q: RecipeSearch.Query) = RecipeSearch.score(q, r.doc, ingredientsById[r.e.id] ?: emptyList())
 
     private fun buildTags() {
         tagRow.removeAllViews()
@@ -233,8 +226,8 @@ class RecipesScreen(app: AppUi) : Screen(app) {
     }
 
     private fun filter(animate: Boolean = true) {
-        val q = search.text.toString().trim().lowercase()
-        val terms = q.split(',').map { fold(it.trim()) }.filter { it.isNotEmpty() }
+        val q = search.text.toString().trim()
+        val query = RecipeSearch.Query(q)
         shown.clear()
         favKeys = app.prefs.favourites.keys.toSet()
         // "Cooked lately" (the history, most recent first) and "Favourites" (most recently added first) are lists of keys
@@ -243,10 +236,11 @@ class RecipesScreen(app: AppUi) : Screen(app) {
             S.tagFavourites -> app.prefs.favourites.keys
             else -> null
         }
-        rows().filter { r ->
-            (selectedTag == null || keys != null || selectedTag in r.tags) &&
-                (keys == null || mcc.app.recipeKey(r.e.id) in keys) && matches(r, terms)
-        }.map { it.e }.let { list -> shown.addAll(if (keys != null) list.sortedBy { keys.indexOf(mcc.app.recipeKey(it.id)) } else list) }
+        val inFilter = rows().filter { r ->
+            (selectedTag == null || keys != null || selectedTag in r.tags) && (keys == null || mcc.app.recipeKey(r.e.id) in keys)
+        }.let { list -> if (keys != null) list.sortedBy { keys.indexOf(mcc.app.recipeKey(it.e.id)) } else list }
+        // with a search, the best matches first (exact, then the start of a word, then typos; titles before ingredients)
+        RecipeSearch.rank(query, inFilter) { score(it, query) }.mapTo(shown) { it.e }
         adapter.notifyDataSetChanged()
         if (animate) { grid.setSelection(0); grid.scheduleLayoutAnimation() }
         empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
@@ -403,12 +397,22 @@ class RecipesScreen(app: AppUi) : Screen(app) {
         // how many people, under the tabs (the column is too narrow for both on one line), with the "amounts changed" note
         val peopleRow = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
         right.addView(peopleRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = T.dp(8) })
+        // the "Ready by…" reminder set for this recipe: when to start (tap to change or cancel it)
+        val plan = T.text(c, "", 14.5f, T.AMBER, T.bold).apply {
+            setPadding(T.dp(2), T.dp(8), 0, 0); maxLines = 1
+            setOnClickListener { RecipeExtras.readyBy(app, r) { showPlan(this, r) } }
+        }
+        right.addView(plan)
+        showPlan(plan, r)
         val scaledNote = T.text(c, S.scaledNote, 13f, T.AMBER, T.semibold).apply { setPadding(T.dp(12), 0, 0, 0); visibility = View.GONE; maxLines = 2 }
         val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, T.dp(8), 0, T.dp(8)) }
         val stepsList = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, T.dp(8), 0, T.dp(8)) }
-        fun fill(rr: Recipe) {
+        lateinit var fill: (Recipe) -> Unit
+        fill = { rr ->
             fillSteps(stepsList, rr)
             list.removeAllViews()
+            // how it went last time, on top: that is when it matters
+            RecipeExtras.noteCard(app, rr) { fill(detailRecipe ?: rr) }?.let { list.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = T.dp(4); bottomMargin = T.dp(6) }) }
             fillIngredients(list, rr)
             fillAccessories(list, rr)
             if (rr.notes.isNotEmpty()) list.addView(T.text(c, "${S.notesFor(rr)}: " + rr.notes.joinToString("; "), 13f, T.TEXT_3).apply { setPadding(0, T.dp(14), 0, 0) })
@@ -463,6 +467,7 @@ class RecipesScreen(app: AppUi) : Screen(app) {
             actions.addView(b, LinearLayout.LayoutParams(T.dp(52), T.dp(52)).apply { leftMargin = T.dp(10) })
             return iv
         }
+        if (mcc.app.ReadyBy.minutes(r) != null) photoButton(Icon.CLOCK, T.ON_PHOTO) { RecipeExtras.readyBy(app, r) { showPlan(plan, r) } }
         if (!e.file.startsWith(mcc.app.RecipeStore.PROGRAM)) photoButton(Icon.SPARK, T.AMBER) { tweakAi(e, r) }
         val fav = app.prefs.favourites.has(r.id)
         photoButton(if (fav) Icon.STAR_FULL else Icon.STAR, if (fav) T.AMBER else T.ON_PHOTO) { iv ->
@@ -498,6 +503,12 @@ class RecipesScreen(app: AppUi) : Screen(app) {
         detail.visibility = View.VISIBLE
         detail.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(280).setInterpolator(DecelerateInterpolator()).start()
         Anim.stagger((0 until list.childCount).map { list.getChildAt(it) }.take(14), step = 25, dy = 8f)
+    }
+
+    private fun showPlan(v: TextView, r: Recipe) {
+        val p = app.prefs.readyBy?.takeIf { mcc.app.recipeKey(it.recipeId) == mcc.app.recipeKey(r.id) && it.readyAt > System.currentTimeMillis() }
+        v.text = p?.let { S.readyByLine(RecipeExtras.clock(it.startAt), RecipeExtras.clock(it.readyAt)) } ?: ""
+        v.visibility = if (p == null) View.GONE else View.VISIBLE
     }
 
     private fun metaChip(icon: Icon, text: String) = LinearLayout(c).apply {

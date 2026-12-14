@@ -7,6 +7,12 @@ class PhonePrefs(c: Context) {
     private val sp = c.getSharedPreferences("mcc-phone", Context.MODE_PRIVATE)
     /** Favourite recipes (the Favourites filter in Recipes). */
     val favourites = mcc.app.Favourites(sp)
+    /** "How was it?" notes, one per recipe, on this phone. */
+    val notes = mcc.app.RecipeNotes(sp)
+    /** The "Ready by…" reminder scheduled on this phone, or null. */
+    var readyBy: mcc.app.ReadyBy.Plan?
+        get() = mcc.app.ReadyBy.Plan.decode(sp.getString("readyBy", null))
+        set(v) = sp.edit().putString("readyBy", v?.encode()).apply()
 
     var host: String get() = sp.getString("host", "") ?: ""; set(v) = sp.edit().putString("host", v.trim()).apply()
     var port: Int get() = sp.getInt("port", 1883); set(v) = sp.edit().putInt("port", v).apply()

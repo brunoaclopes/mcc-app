@@ -35,6 +35,12 @@ class Prefs(context: Context) {
 
     /** Favourite recipes (Home and the Favourites filter in Recipes). */
     val favourites = Favourites(sp)
+    /** "How was it?" notes, one per recipe (the Cook screen's finished view, and the recipe page). */
+    val notes = RecipeNotes(sp)
+    /** The "Ready by…" reminder shown on Home, or null. */
+    var readyBy: ReadyBy.Plan?
+        get() = ReadyBy.Plan.decode(sp.getString("readyBy", null))
+        set(v) = sp.edit().putString("readyBy", v?.encode()).apply()
 
     /**
      * Cooking history: recipe keys (the id without its language) and when they were finished, newest first, at most
@@ -168,4 +174,28 @@ class Prefs(context: Context) {
     var mqttPassword: String
         get() = sp.getString("mqttPassword", "") ?: ""
         set(v) = sp.edit().putString("mqttPassword", v).apply()
+
+    /** Phone alerts through ntfy (mcc.app.Ntfy): server, topic (empty = off) and an optional access token. */
+    var ntfyServer: String
+        get() = sp.getString("ntfyServer", Ntfy.DEFAULT_SERVER) ?: Ntfy.DEFAULT_SERVER
+        set(v) = sp.edit().putString("ntfyServer", v.trim().ifEmpty { Ntfy.DEFAULT_SERVER }).apply()
+    var ntfyTopic: String
+        get() = sp.getString("ntfyTopic", "") ?: ""
+        set(v) = sp.edit().putString("ntfyTopic", v.trim()).apply()
+    var ntfyToken: String
+        get() = sp.getString("ntfyToken", "") ?: ""
+        set(v) = sp.edit().putString("ntfyToken", v.trim()).apply()
+    val ntfy: Ntfy get() = Ntfy(ntfyServer, ntfyTopic, ntfyToken)
+
+    /** Ask GitHub once a day whether a newer machine app is out (mcc.app.Updates). Only shows a notice. */
+    var updateCheck: Boolean
+        get() = sp.getBoolean("updateCheck", true)
+        set(v) = sp.edit().putBoolean("updateCheck", v).apply()
+    /** The last answer (Updates.Release.encode), and when it was asked (wall clock, ms). */
+    var updateLatest: Updates.Release?
+        get() = Updates.Release.decode(sp.getString("updateLatest", null))
+        set(v) = sp.edit().putString("updateLatest", v?.encode()).apply()
+    var updateCheckedAt: Long
+        get() = sp.getLong("updateCheckedAt", 0)
+        set(v) = sp.edit().putLong("updateCheckedAt", v).apply()
 }

@@ -20,6 +20,11 @@ interface AppUi {
     fun confirm(title: String, msg: String, ok: String, danger: Boolean = false, dismiss: String? = null, onOk: () -> Unit)
     /** Like [confirm], with a text field; [onOk] gets the (non-empty) text. */
     fun ask(title: String, msg: String, hint: String, ok: String, onOk: (String) -> Unit)
+    /**
+     * Like [confirm], with [content] (chips, a stepper, a text field) under the message; [high] keeps the card clear
+     * of the on-screen keyboard. [extra] is a third button on the left.
+     */
+    fun form(title: String, msg: String, content: View, ok: String, high: Boolean = false, extra: Pair<String, () -> Unit>? = null, onOk: () -> Unit)
     fun reloadIndex(refresh: Boolean)
     /** Loads a recipe into the runner and opens the Cook screen. */
     fun cook(recipe: Recipe)
