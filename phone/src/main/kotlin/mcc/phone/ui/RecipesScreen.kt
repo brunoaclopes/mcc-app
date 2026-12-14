@@ -305,8 +305,8 @@ fun RecipeDetail(e: RecipeIndex.Entry, onBack: (() -> Unit)?, onCook: (String) -
     var tweaking by remember { mutableStateOf(false) }
     // follow the machine when it moves to another step (not on opening: the photo and buttons come first)
     var seen by remember(e.id) { mutableStateOf(current) }
-    // hero, [ingredients], [accessories], steps label
-    val stepsStart = 2 + (if (r?.ingredients?.isNotEmpty() == true) 1 else 0) + (if (plan?.needs?.isNotEmpty() == true) 1 else 0)
+    // hero, ready by and note, [ingredients], [accessories], steps label
+    val stepsStart = 3 + (if (r?.ingredients?.isNotEmpty() == true) 1 else 0) + (if (plan?.needs?.isNotEmpty() == true) 1 else 0)
     LaunchedEffect(current) { if (current != null && current != seen) list.animateScrollToItem(current + stepsStart); seen = current }
 
     Box(Modifier.fillMaxSize().graphicsLayer {
@@ -351,6 +351,7 @@ fun RecipeDetail(e: RecipeIndex.Entry, onBack: (() -> Unit)?, onCook: (String) -
                     }
                 }
             }
+            if (r != null) item { PlanAndNote(r) }
             if (r == null) item {
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                     recipe?.exceptionOrNull()?.let { Text(L.s.cannotOpen(it.message ?: ""), color = Mc.danger) } ?: SkeletonLines(6, Modifier.fillMaxWidth())

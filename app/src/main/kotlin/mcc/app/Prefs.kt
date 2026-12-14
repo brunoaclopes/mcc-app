@@ -35,6 +35,12 @@ class Prefs(context: Context) {
 
     /** Favourite recipes (Home and the Favourites filter in Recipes). */
     val favourites = Favourites(sp)
+    /** "How was it?" notes, one per recipe (the Cook screen's finished view, and the recipe page). */
+    val notes = RecipeNotes(sp)
+    /** The "Ready by…" reminder shown on Home, or null. */
+    var readyBy: ReadyBy.Plan?
+        get() = ReadyBy.Plan.decode(sp.getString("readyBy", null))
+        set(v) = sp.edit().putString("readyBy", v?.encode()).apply()
 
     /**
      * Cooking history: recipe keys (the id without its language) and when they were finished, newest first, at most

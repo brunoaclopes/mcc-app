@@ -397,12 +397,22 @@ class RecipesScreen(app: AppUi) : Screen(app) {
         // how many people, under the tabs (the column is too narrow for both on one line), with the "amounts changed" note
         val peopleRow = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE }
         right.addView(peopleRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = T.dp(8) })
+        // the "Ready by…" reminder set for this recipe: when to start (tap to change or cancel it)
+        val plan = T.text(c, "", 14.5f, T.AMBER, T.bold).apply {
+            setPadding(T.dp(2), T.dp(8), 0, 0); maxLines = 1
+            setOnClickListener { RecipeExtras.readyBy(app, r) { showPlan(this, r) } }
+        }
+        right.addView(plan)
+        showPlan(plan, r)
         val scaledNote = T.text(c, S.scaledNote, 13f, T.AMBER, T.semibold).apply { setPadding(T.dp(12), 0, 0, 0); visibility = View.GONE; maxLines = 2 }
         val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, T.dp(8), 0, T.dp(8)) }
         val stepsList = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, T.dp(8), 0, T.dp(8)) }
-        fun fill(rr: Recipe) {
+        lateinit var fill: (Recipe) -> Unit
+        fill = { rr ->
             fillSteps(stepsList, rr)
             list.removeAllViews()
+            // how it went last time, on top: that is when it matters
+            RecipeExtras.noteCard(app, rr) { fill(detailRecipe ?: rr) }?.let { list.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = T.dp(4); bottomMargin = T.dp(6) }) }
             fillIngredients(list, rr)
             fillAccessories(list, rr)
             if (rr.notes.isNotEmpty()) list.addView(T.text(c, "${S.notesFor(rr)}: " + rr.notes.joinToString("; "), 13f, T.TEXT_3).apply { setPadding(0, T.dp(14), 0, 0) })
@@ -457,6 +467,7 @@ class RecipesScreen(app: AppUi) : Screen(app) {
             actions.addView(b, LinearLayout.LayoutParams(T.dp(52), T.dp(52)).apply { leftMargin = T.dp(10) })
             return iv
         }
+        if (mcc.app.ReadyBy.minutes(r) != null) photoButton(Icon.CLOCK, T.ON_PHOTO) { RecipeExtras.readyBy(app, r) { showPlan(plan, r) } }
         if (!e.file.startsWith(mcc.app.RecipeStore.PROGRAM)) photoButton(Icon.SPARK, T.AMBER) { tweakAi(e, r) }
         val fav = app.prefs.favourites.has(r.id)
         photoButton(if (fav) Icon.STAR_FULL else Icon.STAR, if (fav) T.AMBER else T.ON_PHOTO) { iv ->
@@ -492,6 +503,12 @@ class RecipesScreen(app: AppUi) : Screen(app) {
         detail.visibility = View.VISIBLE
         detail.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(280).setInterpolator(DecelerateInterpolator()).start()
         Anim.stagger((0 until list.childCount).map { list.getChildAt(it) }.take(14), step = 25, dy = 8f)
+    }
+
+    private fun showPlan(v: TextView, r: Recipe) {
+        val p = app.prefs.readyBy?.takeIf { mcc.app.recipeKey(it.recipeId) == mcc.app.recipeKey(r.id) && it.readyAt > System.currentTimeMillis() }
+        v.text = p?.let { S.readyByLine(RecipeExtras.clock(it.startAt), RecipeExtras.clock(it.readyAt)) } ?: ""
+        v.visibility = if (p == null) View.GONE else View.VISIBLE
     }
 
     private fun metaChip(icon: Icon, text: String) = LinearLayout(c).apply {

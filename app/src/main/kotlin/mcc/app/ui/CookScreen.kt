@@ -184,6 +184,10 @@ class CookScreen(app: AppUi) : Screen(app) {
             }
         }
         doneText.addView(keepWarmBtn, LinearLayout.LayoutParams(T.dp(340), T.dp(60)).apply { bottomMargin = T.dp(12) })
+        // "How was it?": a note the recipe page shows the next time (salt, time, texture)
+        noteBtn = HoldButton(c).apply { label = S.noteTitle; icon = Icon.STAR; holdMillis = 0; style(T.SURFACE_3, T.SURFACE_3)
+            onConfirm = { recipe?.let { r -> RecipeExtras.editNote(app, r) { noteFor = null } } } }
+        doneText.addView(noteBtn, LinearLayout.LayoutParams(T.dp(340), T.dp(56)).apply { bottomMargin = T.dp(12) })
         doneText.addView(HoldButton(c).apply { label = S.cookElse; icon = Icon.BOOK; holdMillis = 0; style(T.AMBER, T.EMBER); onConfirm = { app.service?.loadRecipe(null); app.go("recipes") } },
             LinearLayout.LayoutParams(T.dp(340), T.dp(60)))
         doneText.addView(HoldButton(c).apply { label = S.backToLast; icon = Icon.BACK; holdMillis = 0; style(T.SURFACE_3, T.SURFACE_3); onConfirm = { app.service?.recipeBack() } },
@@ -368,6 +372,10 @@ class CookScreen(app: AppUi) : Screen(app) {
             val hot = r.steps.lastOrNull { it is Step.Machine }?.let { m -> (m as Step.Machine).segments.any { it.tempC >= 60 } } == true
             keepWarmBtn.visibility = if (hot && MachineService.snapshot?.running != true) View.VISIBLE else View.GONE
             if (doneImage.tag != "${r.image}@${T.dp(500)}") ImageLoader.load(app.store, r.image, doneImage, T.dp(500))
+            if (noteFor !== r) {
+                noteFor = r
+                noteBtn.label = app.prefs.notes.get(r.id)?.let { S.noteYours(S.noteDate(it.at)) } ?: S.noteTitle
+            }
             return
         }
 
@@ -437,6 +445,9 @@ class CookScreen(app: AppUi) : Screen(app) {
 
     private lateinit var ingredientsBtn: HoldButton
     private lateinit var doneTitle: GradientText
+    private lateinit var noteBtn: HoldButton
+    /** The recipe the note button's label was worked out for (null: work it out again). */
+    private var noteFor: Recipe? = null
     private lateinit var remoteBtn: HoldButton
     private lateinit var stepper: LinearLayout
     private lateinit var minusBtn: NudgeButton

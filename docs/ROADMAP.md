@@ -40,6 +40,13 @@ worth doing next, roughly in order of value for the effort.
 - **Moulinex Companion recipes** (Settings, off by default): about 500 recipes from moulinex.pt, converted for this
   machine when opened (`recipe/online/Moulinex.kt`).
 - **Improve with AI**: an improved copy of any recipe, shown instead of the original.
+- **Notes after cooking**: "How was it?" on the machine's finished screen (perfect, too salty, needed more time,
+  too thick… and a line of text), kept per recipe (`RecipeNotes`); the recipe page shows it the next time, to edit
+  or delete. The phone keeps its own notes, like favourites.
+- **Forgiving search** on both apps (`RecipeSearch`): accents, the start of a word and small typos ("bacalau"), best
+  matches first; the phone now also searches ingredients.
+- **"Ready by…"** on the recipe page of both apps: pick when to eat, see when to start (`ReadyBy`); the phone
+  reminds with a notification, the machine on Home (screen on, a sound). It never starts anything.
 
 ## Next
 
@@ -51,18 +58,16 @@ worth doing next, roughly in order of value for the effort.
 4. **More generators like the soup**, where the weight decides the rest: risotto by rice weight (stock, wine,
    stirring in reverse), béchamel and custards by milk weight, bread dough by flour weight (water, salt, yeast,
    kneading time), jam by fruit weight (sugar, setting temperature), yoghurt (37 °C, hours).
-5. **Notes after cooking**: a quick "how was it?" (too salty, needed more time, perfect) stored with the recipe; the
-   next time the recipe opens, the note shows, and the AI import can use the notes for similar recipes.
-6. **Weekly plan on the phone**: pick recipes for the week, one merged shopping list with quantities added up by
+5. **Weekly plan on the phone**: pick recipes for the week, one merged shopping list with quantities added up by
    ingredient, and the plan on the machine's Home.
-7. **Weight-aware steps**: when a weigh step ends well off its amount (a bigger squash than planned), offer to scale
+6. **Weight-aware steps**: when a weigh step ends well off its amount (a bigger squash than planned), offer to scale
    the times and liquids of the following steps, the way servings are scaled now.
-8. **Announcements**: "add the pasta now" through Home Assistant on a kitchen speaker (the `needs_you` event already
+7. **Announcements**: "add the pasta now" through Home Assistant on a kitchen speaker (the `needs_you` event already
    carries the text), and a gentle repeat if nobody reacts.
-9. **Cleaning reminder**: after a recipe with sauces or dough, offer the matching cleaning program.
-10. **Wi-Fi and tablet settings in the app**, as on the stock app: Wi-Fi on/off, scan, connect with a password, forget
-    a network, show the address; screen brightness. Needs testing at the machine, since a wrong step takes the tablet
-    off the network it is managed over.
+8. **Cleaning reminder**: after a recipe with sauces or dough, offer the matching cleaning program.
+9. **Wi-Fi and tablet settings in the app**, as on the stock app: Wi-Fi on/off, scan, connect with a password, forget
+   a network, show the address; screen brightness. Needs testing at the machine, since a wrong step takes the tablet
+   off the network it is managed over.
 
 ## Not planned
 

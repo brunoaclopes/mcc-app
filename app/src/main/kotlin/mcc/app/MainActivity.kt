@@ -164,13 +164,36 @@ class MainActivity : Activity(), AppUi {
             if (vis and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0) handler.postDelayed({ immersive() }, 2500)
         }
         reloadIndex(refresh = true)   // first, so opening the first screen doesn't ask the server a second time
+        handler.post(readyByCheck)
         go(savedInstanceState?.getString("screen") ?: "home", animate = false)
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putString("screen", current) }
     override fun onResume() { super.onResume(); immersive(); lastUse = SystemClock.elapsedRealtime(); handler.post(tick) }
     override fun onPause() { handler.removeCallbacks(tick); screens[current]?.onHide(); super.onPause() }
-    override fun onDestroy() { sounds?.release(); super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacks(readyByCheck); sounds?.release(); super.onDestroy() }
+
+    /** The "Ready by…" reminder (Prefs.readyBy) this activity already called out. */
+    private var readyByAlerted: String? = null
+
+    /**
+     * Calls out a "Ready by…" reminder at its start time: screen on, a sound, Home showing it. Checked every 30 s, also
+     * while paused with the screen off: the service's wake lock keeps the CPU (and so this handler) running.
+     */
+    private val readyByCheck = object : Runnable {
+        override fun run() {
+            handler.postDelayed(this, 30_000)
+            val p = prefs.readyBy ?: return
+            val now = System.currentTimeMillis()
+            if (now < p.startAt || now >= p.readyAt || readyByAlerted == p.encode()) return
+            readyByAlerted = p.encode()
+            service?.wakeScreen()
+            play(Sounds.Cue.ALERT)
+            // never pull someone off a recipe under way
+            if (current != "cook" || service?.recipe == null) go("home")
+            notify(S.readyByNow(p.title, mcc.app.ui.RecipeExtras.clock(p.readyAt)), Notice.WARN)
+        }
+    }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
 
     /** Full screen like an appliance; swipe up from the bottom edge to reach the system navigation. */
@@ -530,16 +553,21 @@ class MainActivity : Activity(), AppUi {
     override fun ask(title: String, msg: String, hint: String, ok: String, onOk: (String) -> Unit) =
         dialog(title, msg, ok, false, hint, onOk = onOk).let {}
 
+    override fun form(title: String, msg: String, content: View, ok: String, high: Boolean, extra: Pair<String, () -> Unit>?, onOk: () -> Unit) =
+        dialog(title, msg, ok, false, null, content = content, high = high, extra = extra) { onOk() }.let {}
+
     /** Returns the message view, so a caller can update it (the standby countdown). */
-    private fun dialog(title: String, msg: String, ok: String, danger: Boolean, inputHint: String?, dismiss: String? = null, onOk: (String) -> Unit): TextView {
+    private fun dialog(title: String, msg: String, ok: String, danger: Boolean, inputHint: String?, dismiss: String? = null,
+                       content: View? = null, high: Boolean = false, extra: Pair<String, () -> Unit>? = null, onOk: (String) -> Unit): TextView {
         val scrim = FrameLayout(this).apply { setBackgroundColor(T.SCRIM); isClickable = true; alpha = 0f }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; background = T.glass(24, strong = true)
             setPadding(T.dp(28), T.dp(26), T.dp(28), T.dp(22)); elevation = T.dpf(12f); isClickable = true
         }
         card.addView(T.text(this, title, 24f, T.TEXT, T.heavy))
-        val msgView = T.text(this, msg, 16f, T.TEXT_2, T.regular).apply { setPadding(0, T.dp(12), 0, T.dp(if (inputHint == null) 22 else 12)); setLineSpacing(0f, 1.25f) }
+        val msgView = T.text(this, msg, 16f, T.TEXT_2, T.regular).apply { setPadding(0, T.dp(12), 0, T.dp(if (inputHint == null && content == null) 22 else 12)); setLineSpacing(0f, 1.25f) }
         card.addView(msgView)
+        content?.let { card.addView(it, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = T.dp(18) }) }
         val input = inputHint?.let { h ->
             android.widget.EditText(this).apply {
                 hint = h; setHintTextColor(T.TEXT_3); setTextColor(T.TEXT); textSize = 16f; typeface = T.semibold
@@ -557,7 +585,13 @@ class MainActivity : Activity(), AppUi {
             card.animate().scaleX(0.96f).scaleY(0.96f).setDuration(140).start()
             scrim.animate().alpha(0f).setDuration(150).withEndAction { root.removeView(scrim) }.start()
         }
-        buttons.addView(HoldButton(this).apply { label = dismiss ?: S.cancel; icon = null; holdMillis = 0; style(T.SURFACE_3, T.SURFACE_3); onConfirm = { close() } },
+        // a third, quieter action on the left (delete a note, cancel a reminder)
+        extra?.let { (label, go) ->
+            buttons.addView(HoldButton(this).apply { this.label = label; icon = null; holdMillis = 0; style(T.SURFACE_3, T.SURFACE_3); onConfirm = { hideKeyboard(); close(); go() } },
+                LinearLayout.LayoutParams(T.dp(190), T.dp(56)).apply { rightMargin = T.dp(12) })
+            buttons.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        }
+        buttons.addView(HoldButton(this).apply { label = dismiss ?: S.cancel; icon = null; holdMillis = 0; style(T.SURFACE_3, T.SURFACE_3); onConfirm = { hideKeyboard(); close() } },
             LinearLayout.LayoutParams(T.dp(150), T.dp(56)))
         buttons.addView(HoldButton(this).apply {
             label = ok; icon = null; holdMillis = 0
@@ -566,7 +600,8 @@ class MainActivity : Activity(), AppUi {
         }, LinearLayout.LayoutParams(T.dp(210), T.dp(56)).apply { leftMargin = T.dp(12) })
         card.addView(buttons)
         // with a text field, sit high so the on-screen keyboard does not cover the card
-        scrim.addView(card, if (input == null) FrameLayout.LayoutParams(T.dp(540), -2, Gravity.CENTER)
+        scrim.addView(card, if (content != null && !high) FrameLayout.LayoutParams(T.dp(640), -2, Gravity.CENTER)
+            else if (input == null && !high) FrameLayout.LayoutParams(T.dp(540), -2, Gravity.CENTER)
             else FrameLayout.LayoutParams(T.dp(640), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = T.dp(8) })
         scrim.setOnClickListener { close() }
         closeDialog?.invoke()
@@ -680,6 +715,8 @@ class MainActivity : Activity(), AppUi {
     private fun loadAndCook(recipe: Recipe) {
         val err = service?.loadRecipe(recipe)
         if (err != null) { notify(err, Notice.WARN); return }
+        // the reminder has done its job once its recipe is on the Cook screen
+        if (prefs.readyBy?.let { recipeKey(it.recipeId) == recipeKey(recipe.id) } == true) prefs.readyBy = null
         go("cook")
         // the empty-bowl weight is only useful before anything goes in, so ask when a heating recipe is loaded
         val heats = recipe.steps.any { st -> st is mcc.recipe.Step.Machine && st.segments.any { it.tempC > 0 } }
