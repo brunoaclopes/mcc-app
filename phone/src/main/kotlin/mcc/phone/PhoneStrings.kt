@@ -53,6 +53,11 @@ class PhoneStrings(private val tx: Texts) {
     val feedbackLabel = tx["phone.feedbackLabel"]; val feedbackHint = tx["phone.feedbackHint"]; val feedbackSend = tx["phone.feedbackSend"]; fun revised(n: Int) = tx.plural("phone.revised", n)
     val videoWait = tx["phone.videoWait"]; val videoDescriptionOnly = tx["phone.videoDescriptionOnly"]; val videoPartial = tx["phone.videoPartial"]; val uploadTokenWrong = tx["phone.uploadTokenWrong"]
     val adjustedTitle = tx["phone.adjustedTitle"]
+    fun aisle(a: mcc.recipe.Groceries.Aisle) = tx["phone.aisle.${a.name}"]
+    val segList = tx["phone.segList"]; val segMenu = tx["phone.segMenu"]; val menuTitle = tx["phone.menuTitle"]; val menuEmpty = tx["phone.menuEmpty"]
+    val menuDayEmpty = tx["phone.menuDayEmpty"]; val addToMenu = tx["phone.addToMenu"]; val addToMenuTitle = tx["phone.addToMenuTitle"]
+    fun addedToMenu(day: String) = tx.f("phone.addedToMenu", "day" to day); val weekToList = tx["phone.weekToList"]
+    val today = tx["phone.today"]; val tomorrow = tx["phone.tomorrow"]
 }
 
 /** Active phone language; [set] also switches the shared texts ([L]). */

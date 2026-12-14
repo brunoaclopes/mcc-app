@@ -38,9 +38,16 @@ as Home Assistant**, so it needs no server on the tablet and no Google services:
   ([RECIPE-UPLOAD.md](RECIPE-UPLOAD.md#video-transcripts)).
 - **Recipes** open at once from the copy on the phone and refresh from the recipe server in the background (at start
   and when the app comes back after 15 minutes). Photos show blurred while they load.
-- **Shopping list** from a recipe's ingredients, grouped by recipe, tick off as you shop, share as text. Removing an
+- **Shopping list** from a recipe's ingredients (for the people chosen on the recipe page), grouped by aisle (fruit and
+  vegetables, meat and fish, dairy and eggs, bakery, pantry, spices, frozen, drinks, other; tap an aisle to fold it),
+  tick off as you shop, share as text. The same ingredient from several recipes is one line with the amounts added up
+  when their units match (g with kg, ml with l, spoons with spoons); each line names the recipes it is for. Removing an
   item or clearing the bought ones can be undone, and items go back where they were. Discarding an imported recipe
   can be undone too.
+- **Weekly menu** (Shopping → Menu): **Add to menu** on a recipe page plans it for one of the next 7 days, for the
+  people chosen there. **Add the week to the shopping list** puts every planned recipe's ingredients on the list,
+  scaled to those people (a recipe planned twice counts everyone once). Days that have passed drop off. The menu stays
+  on the phone; the machine does not show it.
 - **Home-screen widget** and **Quick Settings tile**: what the machine is doing and when it is ready, with Stop
   while it runs (the tile asks first). App shortcuts (long-press the icon) open Machine, Recipes or the list.
 - **Foldables and tablets**: on a wide screen (e.g. Galaxy Z Fold unfolded) a side rail and two panes. The machine

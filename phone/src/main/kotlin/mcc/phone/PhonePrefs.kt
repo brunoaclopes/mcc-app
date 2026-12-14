@@ -44,6 +44,7 @@ class PhonePrefs(c: Context) {
         sp.edit().putString("clientId", it).apply()
     }
 
+    var menu: String get() = sp.getString("menu", "[]") ?: "[]"; set(v) = sp.edit().putString("menu", v).apply()
     var shopping: String get() = sp.getString("shopping", "[]") ?: "[]"; set(v) = sp.edit().putString("shopping", v).apply()
 
     val configured get() = host.isNotBlank()
