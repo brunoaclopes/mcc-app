@@ -109,7 +109,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#safety).
 4. Optional: **serve recipes** and import them from the web and videos, with the ready-made server images
    ([docs/SERVER-SETUP.md](docs/SERVER-SETUP.md)), and **connect Home Assistant**.
 
-The full walk-through is in [docs/SETUP.md](docs/SETUP.md).
+The full walk-through is in [docs/SETUP.md](docs/SETUP.md). Using an AI agent? Point it at [AGENTS.md](AGENTS.md).
 
 ## Repository map
 
@@ -131,6 +131,7 @@ The full walk-through is in [docs/SETUP.md](docs/SETUP.md).
 ## Documentation
 
 - [docs/SETUP.md](docs/SETUP.md): from a stock machine to this app running, step by step
+- [AGENTS.md](AGENTS.md): the install and the code rules, written for an AI agent helping you
 - [docs/SERVER-SETUP.md](docs/SERVER-SETUP.md): recipe server, AI server, upload service and Whisper, for recipes and phone/video import
 - [docs/RELEASING.md](docs/RELEASING.md): CI, releases, server images, versions and the signing keys
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code fits together, safety, LED, knob, UI and performance rules
