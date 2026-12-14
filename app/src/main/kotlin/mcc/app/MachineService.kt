@@ -80,6 +80,9 @@ class MachineService : Service() {
         /** Bumped when the recipe index was re-downloaded here, so the UI reloads its list. */
         @Volatile var recipesRefreshed = 0
             private set
+        /** A release with a newer machine app than this one (Settings shows a notice and the rail a dot), else null. */
+        @Volatile var update: Updates.Release? = null
+            private set
     }
 
     private val lock = Object()
@@ -126,6 +129,7 @@ class MachineService : Service() {
         restartMqtt()
         applyModes()
         restoreEmptyBowl()
+        updates.start()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -133,6 +137,8 @@ class MachineService : Service() {
     override fun onDestroy() {
         running = false
         worker?.interrupt()
+        updates.interrupt()
+        alerts.shutdown()
         mqtt?.close()
         led.stop()
         wifiWatchdog?.stop(); wifiWatchdog = null
@@ -685,11 +691,11 @@ class MachineService : Service() {
             if (rs.phase == RecipeRunner.Phase.RUNNING) recipeRan = true
             when {
                 rs.phase == RecipeRunner.Phase.DONE && evPhase != RecipeRunner.Phase.DONE && evPhase != null ->
-                    { m?.publishEvent(MachineEvent(MachineEvent.FINISHED, recipe = title)); prefs.addCooked(r.id) }
+                    { MachineEvent(MachineEvent.FINISHED, recipe = title).let { m?.publishEvent(it); pushAlert(it) }; prefs.addCooked(r.id) }
                 // a machine step ended and the recipe moved on: every next step waits for someone at the machine
                 evPhase == RecipeRunner.Phase.RUNNING && rs.phase == RecipeRunner.Phase.READY && rs.stepIndex != evStepIndex ->
-                    m?.publishEvent(MachineEvent(MachineEvent.NEEDS_YOU, recipe = title, step = "${rs.stepIndex + 1}/${r.steps.size}",
-                        text = rs.step?.text?.take(200)?.ifBlank { null }))
+                    MachineEvent(MachineEvent.NEEDS_YOU, recipe = title, step = "${rs.stepIndex + 1}/${r.steps.size}",
+                        text = rs.step?.text?.take(200)?.ifBlank { null }).let { m?.publishEvent(it); pushAlert(it) }
             }
             val step = rs.step
             // a steady reading only: a jolt while pouring can read high for a moment
@@ -709,6 +715,62 @@ class MachineService : Service() {
         evWasRunning = s.running
         evPhase = rs?.phase
     }
+
+    // ---- phone alerts through ntfy, without Home Assistant ----
+
+    /** One thread, so alerts arrive in order and a slow server never holds up the serial loop. */
+    private val alerts = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    /** Sends "finished" and "needs you" to the ntfy topic in Settings, if any. Failures are logged and dropped. */
+    private fun pushAlert(e: MachineEvent) {
+        val ntfy = prefs.ntfy
+        if (!ntfy.enabled) return
+        val recipe = e.recipe ?: ""
+        val msg = when (e.type) {
+            MachineEvent.FINISHED -> Ntfy.Message(L.s.alertFinished, L.s.alertFinishedText(recipe), listOf("white_check_mark"), 4)
+            MachineEvent.NEEDS_YOU -> Ntfy.Message(L.s.alertNeedsYou(recipe),
+                listOfNotNull(e.step?.split("/")?.mapNotNull(String::toIntOrNull)?.takeIf { it.size == 2 }?.let { (a, z) -> L.s.stepOf(a, z) }, e.text)
+                    .joinToString(" · "), listOf("bell"), 4)
+            else -> return
+        }
+        try { alerts.execute { ntfy.send(msg)?.let { Log.w(TAG, "ntfy ${e.type} not sent: $it") } } } catch (_: Exception) {}
+    }
+
+    /** Settings → Send test: [done] gets null when sent, else why not; it is called off the UI thread. */
+    fun testAlert(done: (String?) -> Unit) {
+        try { alerts.execute { done(prefs.ntfy.send(Ntfy.Message(L.s.alertTestTitle, L.s.alertTestText, listOf("wave")))) } }
+        catch (e: Exception) { done(e.message ?: "busy") }
+    }
+
+    // ---- update notice: at most one question to GitHub a day ----
+
+    private val updates = Thread({
+        while (running) {
+            val now = System.currentTimeMillis()
+            // a clock set back (no RTC battery, no NTP yet) counts as due rather than never
+            val due = now - prefs.updateCheckedAt !in 0 until 24 * 3_600_000L
+            if (prefs.updateCheck && due && online()) {
+                prefs.updateCheckedAt = now
+                Updates.fetch()?.let { prefs.updateLatest = it }
+                Log.i(TAG, "update check: latest machine app ${prefs.updateLatest?.machineVersion ?: "unknown"}")
+            }
+            update = if (prefs.updateCheck) Updates.newer(BuildConfig.VERSION_NAME, prefs.updateLatest) else null
+            // every 15 min: a check that was due waits for the network; switching the check on wakes it (interrupt)
+            try { Thread.sleep(15 * 60_000L) } catch (_: InterruptedException) { }
+        }
+    }, "mcc-updates").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }
+
+    /** Settings switch: the notice goes at once, or the check runs now if it is due. */
+    fun setUpdateCheck(on: Boolean) {
+        prefs.updateCheck = on
+        update = if (on) Updates.newer(BuildConfig.VERSION_NAME, prefs.updateLatest) else null
+        if (on) updates.interrupt()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun online(): Boolean = try {
+        (getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).activeNetworkInfo?.isConnected == true
+    } catch (_: Exception) { false }
 
     private fun updateLed(s: MachineSnapshot, now: Long) {
         if (now - screenCheckedAt > 1_000) {

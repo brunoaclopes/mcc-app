@@ -24,6 +24,9 @@ class SettingsScreen(app: AppUi) : Screen(app) {
     private lateinit var mqttStatus: TextView
     private lateinit var repoStatus: TextView
     private lateinit var machineInfo: TextView
+    private lateinit var updateNotice: LinearLayout
+    private lateinit var updateTitle: TextView
+    private lateinit var updateText: TextView
     private val kv = LinkedHashMap<String, TextView>()
     private val cards = ArrayList<View>()
     private val folded = HashSet<View>()
@@ -231,6 +234,7 @@ class SettingsScreen(app: AppUi) : Screen(app) {
         toggle(mc, Icon.SCALE, T.TEAL, S.autoWeighSetting, S.autoWeighHelp, p.autoWeigh) { app.service?.setAutoWeigh(it) ?: run { p.autoWeigh = it } }
         toggle(mc, Icon.MOON, T.TEAL, S.longRunsSetting, S.longRunsHelp, p.longRuns) { app.service?.setLongRuns(it) ?: run { p.longRuns = it } }
         toggle(mc, Icon.HOME, T.TEAL, S.bootSetting, S.bootHelp, p.openAtBoot) { p.openAtBoot = it }
+        toggle(mc, Icon.REFRESH, T.TEAL, S.updateSetting, S.updateHelp, p.updateCheck) { app.service?.setUpdateCheck(it) ?: run { p.updateCheck = it } }
         val afterLabel = label(mc, S.standbyAfter)
         val afterSeg = segment(listOf(3, 7, 15, 30).map { "$it" to "$it min" }, "${p.standbyMinutes}") { p.standbyMinutes = it.toInt() }
         mc.addView(afterSeg, lp(-1, T.dp(48)))
@@ -291,6 +295,23 @@ class SettingsScreen(app: AppUi) : Screen(app) {
         hc.addView(segment(listOf(15, 30, 60, 120).map { "$it" to "$it min" }, "${p.remoteMinutes}") { p.remoteMinutes = it.toInt() }, lp(-1, T.dp(48)))
         toggle(hc, Icon.BOOK, T.TEAL, S.remoteLoadSetting, S.remoteLoadHelp, p.remoteLoad) { p.remoteLoad = it }
 
+        val nc = card("alerts", S.ntfyTitle, Icon.WIFI, T.TEAL)
+        help(nc, S.ntfyHelp)
+        val ntfyServer = field(nc, S.ntfyServer, p.ntfyServer, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, mcc.app.Ntfy.DEFAULT_SERVER)
+        val ntfyTopic = field(nc, S.ntfyTopic, p.ntfyTopic, InputType.TYPE_CLASS_TEXT, S.ntfyTopicHint)
+        val ntfyToken = field(nc, S.ntfyToken, p.ntfyToken, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, S.ntfyTokenHint)
+        nc.addView(HoldButton(c).apply { label = S.ntfyTest; icon = Icon.CHECK; holdMillis = 0; style(T.AMBER, T.EMBER)
+            onConfirm = {
+                p.ntfyServer = ntfyServer.text.toString(); p.ntfyTopic = ntfyTopic.text.toString(); p.ntfyToken = ntfyToken.text.toString()
+                ntfyServer.setText(p.ntfyServer)
+                val svc = app.service
+                if (p.ntfyTopic.isEmpty()) app.notify(S.ntfySaved, Notice.OK)
+                else if (svc != null) {
+                    app.notify(S.ntfySending)
+                    svc.testAlert { why -> view.post { if (why == null) app.notify(S.ntfySent, Notice.OK) else app.notify(S.ntfyFailed(why), Notice.ERROR) } }
+                }
+            } }, lp(-1, T.dp(54)).apply { topMargin = T.dp(14) })
+
         val ai = card("ai", S.aiTitle, Icon.SPARK, T.AMBER)
         val aiUrl = field(ai, S.aiAddress, p.aiUrl, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, S.aiAddressHint)
         val aiModel = field(ai, S.aiModel, p.aiModel, InputType.TYPE_CLASS_TEXT, S.aiModelHint)
@@ -306,7 +327,7 @@ class SettingsScreen(app: AppUi) : Screen(app) {
         ai.addView(T.text(c, S.aiHelp, 13.5f, T.TEXT_2, T.semibold).apply { setPadding(0, T.dp(12), 0, 0); setLineSpacing(0f, 1.2f) })
 
         val about = card("about", S.about, Icon.DIAL, T.TEXT_2)
-        for (k in listOf(S.link, S.powerBoard, S.emptyBowl, S.serialLoop, S.app)) {
+        for (k in listOf(S.link, S.powerBoard, S.emptyBowl, S.serialLoop, S.app, S.updates)) {
             val r = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, T.dp(5), 0, T.dp(5)) }
             r.addView(T.text(c, k, 14f, T.TEXT_2, T.semibold), lp(T.dp(150), -2))
             val v = T.text(c, "", 14f, T.TEXT, T.bold); r.addView(v, lp(0, -2, 1f)); kv[k] = v
@@ -317,11 +338,23 @@ class SettingsScreen(app: AppUi) : Screen(app) {
         about.addView(machineInfo)
         about.addView(T.text(c, S.fontCredit, 12f, T.TEXT_3, T.semibold).apply { setPadding(0, T.dp(12), 0, 0) })
 
+        // a newer machine app: a small note above the right column (never installs anything; the rail shows a dot)
+        updateNotice = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL; background = T.glass(24); setPadding(T.dp(24), T.dp(16), T.dp(24), T.dp(16)); visibility = View.GONE
+        }
+        val un = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        un.addView(IconView(c, Icon.SPARK, T.AMBER), lp(T.dp(20), T.dp(20)))
+        updateTitle = T.text(c, "", 16f, T.TEXT, T.heavy).apply { setPadding(T.dp(10), 0, 0, 0) }
+        un.addView(updateTitle, lp(0, -2, 1f))
+        updateNotice.addView(un)
+        updateText = T.text(c, "", 13f, T.TEXT_2, T.semibold).apply { setPadding(0, T.dp(6), 0, 0); setLineSpacing(0f, 1.2f) }
+        updateNotice.addView(updateText)
+
         val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(T.dp(16), T.dp(4), T.dp(16), 0) }
         val shut = p.collapsed
         for (cd in cards) (cd as LinearLayout).let { if (it.tag in shut) fold(it, true, animate = false) }
         row.addView(scroll(column(lc, ac, mc, lsc)), lp(0, -1, 1f))
-        row.addView(scroll(column(rc, hc, ai, about)), lp(0, -1, 1f).apply { leftMargin = T.dp(16) })
+        row.addView(scroll(column(updateNotice, rc, hc, nc, ai, about)), lp(0, -1, 1f).apply { leftMargin = T.dp(16) })
         return row
     }
 
@@ -339,5 +372,11 @@ class SettingsScreen(app: AppUi) : Screen(app) {
         kv[S.emptyBowl]?.put(if (s?.hasEmptyReference == true) S.saved else S.notSet)
         kv[S.app]?.put("mcc-app ${BuildConfig.VERSION_NAME}")
         machineInfo.put(S.safetyLines.joinToString("\n") { "• $it" })
+        val u = MachineService.update
+        kv[S.updates]?.put(when { u != null -> S.updateAvailable(u.machineVersion); !app.prefs.updateCheck -> "—"
+            app.prefs.updateCheckedAt == 0L -> S.updateUnknown; else -> S.updateUpToDate })
+        val show = if (u != null) View.VISIBLE else View.GONE
+        if (updateNotice.visibility != show) updateNotice.visibility = show
+        if (u != null) { updateTitle.put(S.updateAvailable(u.machineVersion)); updateText.put(S.updateAvailableHelp(u.tag, u.url)) }
     }
 }

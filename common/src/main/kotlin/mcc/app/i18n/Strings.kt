@@ -238,6 +238,14 @@ class Strings(private val tx: Texts) {
     fun themeHelp(auto: Boolean, day: Boolean, sunrise: String, sunset: String) =
         tx.f(if (auto) "themeHelp.auto" else "themeHelp.fixed", "sunrise" to sunrise, "sunset" to sunset, "now" to tx[if (day) "themeHelp.day" else "themeHelp.night"])
     fun loopStats(avg: Long, max: Long, late: Int) = tx.f("loopStats", "avg" to avg, "max" to max, "late" to late)
+    val ntfyTitle = tx["ntfyTitle"]; val ntfyHelp = tx["ntfyHelp"]; val ntfyServer = tx["ntfyServer"]; val ntfyTopic = tx["ntfyTopic"]
+    val ntfyTopicHint = tx["ntfyTopicHint"]; val ntfyToken = tx["ntfyToken"]; val ntfyTokenHint = tx["ntfyTokenHint"]; val ntfyTest = tx["ntfyTest"]
+    val ntfySaved = tx["ntfySaved"]; val ntfySending = tx["ntfySending"]; val ntfySent = tx["ntfySent"]; fun ntfyFailed(why: String) = tx.f("ntfyFailed", "why" to why)
+    val alertTestTitle = tx["alertTestTitle"]; val alertTestText = tx["alertTestText"]; val alertFinished = tx["alertFinished"]
+    fun alertFinishedText(recipe: String) = tx.f("alertFinishedText", "recipe" to recipe); fun alertNeedsYou(recipe: String) = tx.f("alertNeedsYou", "recipe" to recipe)
+    val updateSetting = tx["updateSetting"]; val updateHelp = tx["updateHelp"]; val updates = tx["updates"]
+    val updateUpToDate = tx["updateUpToDate"]; val updateUnknown = tx["updateUnknown"]; fun updateAvailable(v: String) = tx.f("updateAvailable", "v" to v)
+    fun updateAvailableHelp(tag: String, url: String) = tx.f("updateAvailableHelp", "tag" to tag, "url" to url)
 
     // service / machine messages
     val notificationTitle = tx["notificationTitle"]; val notificationText = tx["notificationText"]

@@ -117,6 +117,31 @@ Settings → **Home Assistant** → broker address, port, user, password and, op
 `Kitchen` → turn it on → **Save**. The device appears in Home Assistant by itself (MQTT discovery). Topics and
 payloads: [HOME-ASSISTANT.md](HOME-ASSISTANT.md).
 
+## 7. Phone alerts without Home Assistant (optional)
+
+The machine can tell your phone when a recipe **needs you** (a machine step ended and the next step waits for
+you) and when it is **ready**, through [ntfy](https://ntfy.sh), a free push service with an Android and iOS app.
+No account is needed.
+
+1. Install the ntfy app on the phone and subscribe to a topic. Anyone who knows the topic name can read it, so
+   make one up that nobody will guess, e.g. `kitchen-7f3k9q`.
+2. On the machine: Settings → **Phone alerts (ntfy)** → the same **Topic** → **Save & send test**. The phone
+   should show "Test from the machine" within seconds.
+
+**Server** is `https://ntfy.sh` unless you run your own ntfy server; **Access token** is only for a server or
+topic that needs one (sent as `Authorization: Bearer <token>`). An empty topic turns the alerts off. Each alert is
+one `POST <server>/<topic>` with the text as the body and the `Title`, `Tags` and `Priority` headers (priority 4,
+high); a failure is logged and the alert dropped, never retried. This works alongside Home Assistant and the phone
+app, which get the same events over MQTT ([HOME-ASSISTANT.md](HOME-ASSISTANT.md#events)).
+
+## Updates
+
+Settings → Machine → **Check for updates** (on by default): once a day, when the tablet is online, the machine asks
+GitHub for the latest release (`api.github.com/repos/brunoaclopes/mcc-app/releases/latest`) and compares the
+machine app in it (`mcc-machine-<version>.apk`) with the one installed. A newer one shows a note at the top of
+Settings and a dot on the Settings button; a release that changed only the phone app or the server shows nothing.
+It never downloads or installs anything: install it with adb as in [step 3](#3-install-and-run).
+
 ## Going back to stock
 
 `adb uninstall mcc.app` and reboot. To undo step 1, restore your backups as described in the hack repository.

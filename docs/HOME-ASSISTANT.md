@@ -188,6 +188,9 @@ Example: `{"event_type": "needs_you", "recipe": "Risotto", "step": "4/9", "text"
 
 ## Phone notifications
 
+Without Home Assistant, the machine can send "needs you" and "ready" to the ntfy app instead: see
+[SETUP.md](SETUP.md#7-phone-alerts-without-home-assistant-optional).
+
 With the Home Assistant Companion app on the phone, import the blueprint
 [`home-assistant/mcc_notify.yaml`](home-assistant/mcc_notify.yaml) (Settings → Automations & scenes →
 Blueprints → Import blueprint, using the raw file URL), then create an automation from it: pick the

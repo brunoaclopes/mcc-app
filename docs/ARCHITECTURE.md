@@ -92,6 +92,10 @@ Design tokens (`ui/Theme.kt`), line icons, cover illustrations, the custom Canva
   user's request (an improved copy has source `ai-tweak` with the original's key as `ref`, and `RecipeStore` and
   `tools/build_index.py` show it instead of the original). Every result goes through `Recipe.parse` and `RecipeFit`.
 - `Favourites.kt`: favourite recipe keys in the app's preferences (both apps; Home and the Favourites filter).
+- `Ntfy.kt`: the machine's optional phone alerts ("needs you", "ready") as one POST to an ntfy topic
+  ([SETUP.md](SETUP.md#7-phone-alerts-without-home-assistant-optional)), sent from `MachineService` on its own thread.
+- `Updates.kt`: the machine's once-a-day update check: the latest GitHub release's machine app
+  (`mcc-machine-<version>.apk`) against `BuildConfig.VERSION_NAME`; only shows a notice in Settings.
 - `RecipePublisher.kt`: the upload service's client: `POST /v1/recipes` ([RECIPE-UPLOAD.md](RECIPE-UPLOAD.md)) and
   `POST /v1/transcript`.
 
