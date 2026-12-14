@@ -95,6 +95,7 @@ class MachineService : Service() {
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var wifiWatchdog: WifiWatchdog? = null
     private val led = Led()
+    private val ledCues = mcc.machine.LedCues()
     private val scaleFilter = ScaleFilter()
     private var ledWasRunning = false
     private var ledPhase: RecipeRunner.Phase? = null
@@ -737,21 +738,29 @@ class MachineService : Service() {
         val rich = prefs.ledAnimated
         val req = s.request
         val bowl = f?.temperatureStepC ?: 0
+        val cue = ledCues.update(s)
+        val heated = (req?.temperatureC ?: 0) > 0
         when {
             !s.connected -> led.set(Led.Pattern.OFF, Led.OFF)
             f?.error != null -> led.set(Led.Pattern.BLINK, Led.RED, 1000)
             s.running && rich && req?.mode == mcc.machine.RunMode.TURBO -> led.set(Led.Pattern.STROBE, Led.WHITE.mix(Led.CYAN, 0.5f), 150)
+            // the last 10 s of a timed run tick once a second, in the run's colour (both looks: it tells you to come back)
+            cue == mcc.machine.LedCues.Cue.COUNTDOWN ->
+                led.set(Led.Pattern.TICK, if (!heated) Led.WHITE else if (rich) Led.forTemperature(maxOf(bowl, 50)) else Led.AMBER, 1000)
             s.running && rich -> {
                 // pulse speed follows the motor (2.6 s at speed 0-1 down to 0.5 s at 10); colour follows the bowl
                 val spd = req?.speedLevel ?: 0
-                val color = if ((req?.temperatureC ?: 0) > 0) Led.forTemperature(maxOf(bowl, 50)) else Led.WHITE
+                val color = if (heated) Led.forTemperature(maxOf(bowl, 50)) else Led.WHITE
                 led.set(Led.Pattern.PULSE, color, (2600 - spd * 210).toLong())
             }
-            s.running -> led.set(Led.Pattern.PULSE, if ((req?.temperatureC ?: 0) > 0) Led.AMBER else Led.WHITE)
+            s.running -> led.set(Led.Pattern.PULSE, if (heated) Led.AMBER else Led.WHITE)
             rs?.phase == RecipeRunner.Phase.PAUSED -> led.set(if (rich) Led.Pattern.BREATHE else Led.Pattern.STEADY, Led.AMBER, 3000)
             step is mcc.recipe.Step.Weigh && weighed != null && weighed >= step.grams * 0.95 -> led.set(Led.Pattern.STEADY, Led.GREEN)
             // weighing: the ring fills from white to green as the target gets close
             rich && step is mcc.recipe.Step.Weigh && weighed != null && weighed > 0 -> led.set(Led.Pattern.STEADY, Led.WHITE.mix(Led.GREEN, weighed / step.grams.toFloat()))
+            // a run just left the bowl hot: a slow amber-to-red breath, also with the screen off (you may have walked
+            // away), until it cools below 50 °C or the lid opens
+            cue == mcc.machine.LedCues.Cue.HOT_BOWL -> led.set(Led.Pattern.BREATHE, Led.forTemperature(maxOf(bowl, 60)), 3200)
             !screenOn -> led.set(Led.Pattern.OFF, Led.OFF)
             rich && remotePermit != null -> led.set(Led.Pattern.BREATHE, Led.CYAN, 3200)
             rich && bowl >= 60 -> led.set(Led.Pattern.BREATHE, Led.forTemperature(bowl), 2600) // hot bowl: careful
