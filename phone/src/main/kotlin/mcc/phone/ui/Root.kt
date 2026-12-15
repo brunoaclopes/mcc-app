@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import mcc.app.ui.Icon
+import mcc.app.ui.visible
 import mcc.phone.LinkClient
 import mcc.phone.P
 import mcc.phone.PhoneApp
@@ -104,7 +105,7 @@ fun Root(size: WindowSizeClass) {
     val st by LinkClient.state.collectAsState()
     val items by PhoneApp.app.shopping.items.collectAsState()
     val recipes by Recipes.state.collectAsState()
-    val open: RecipeIndex.Entry? = openId?.let { id -> recipes.index.firstOrNull { it.id == id } }
+    val open: RecipeIndex.Entry? = openId?.let { id -> recipes.index.visible(mcc.app.i18n.L.s.recipeLanguage).let { l -> l.firstOrNull { it.id == id } ?: l.firstOrNull { mcc.app.recipeKey(it.id) == mcc.app.recipeKey(id) } } }
 
     // the recipe page handles its own (predictive) back; this one leaves other tabs
     BackHandler(enabled = tab != Tab.MACHINE && (openId == null || wide)) { tab = Tab.MACHINE }

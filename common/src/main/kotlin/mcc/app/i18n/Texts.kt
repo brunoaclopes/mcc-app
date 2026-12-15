@@ -14,6 +14,9 @@ class Texts(val code: String, private val map: Map<String, String>, private val 
     operator fun get(key: String): String =
         map[key] ?: fallback?.get(key) ?: throw IllegalStateException("No text \"$key\" in $code.properties")
 
+    /** This file's own text for [key], without falling back to English (for optional settings such as `language.recipes`). */
+    fun own(key: String): String? = map[key]?.trim()?.takeIf { it.isNotEmpty() }
+
     /** The text with its {placeholders} filled in. */
     fun f(key: String, vararg args: Pair<String, Any?>): String = format(get(key), args)
 

@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mcc.recipe.Ingredient
 import mcc.recipe.IngredientGroup
+import mcc.recipe.MultiRecipe
 import mcc.recipe.Recipe
 import mcc.recipe.Step
 import org.junit.After
@@ -26,6 +27,12 @@ class RecipePublisherTest {
         createContext("/v1/recipes") { x ->
             auth = x.requestHeaders.getFirst("Authorization")
             val body = x.requestBody.readBytes().toString(Charsets.UTF_8); bodies += body
+            if (x.requestURI.path.endsWith("/translations")) {
+                paths += x.requestURI.path
+                val b = """{"key":"web-sopa","languages":["pt","en","it"]}""".toByteArray()
+                x.sendResponseHeaders(if (x.requestURI.path.contains("web-gone")) 404 else 200, b.size.toLong()); x.responseBody.use { it.write(b) }
+                return@createContext
+            }
             val key = Json.parseToJsonElement(body).jsonObject["key"]!!.jsonPrimitive.content
             val upKey = x.requestHeaders.getFirst("Idempotency-Key")
             val (code, reply) = when {
@@ -91,11 +98,42 @@ class RecipePublisherTest {
         val key = RecipePublisher(url, "t0k").publish("web-sopa", listOf(recipe("pt"), recipe("en")))
         assertEquals("web-sopa-2", key)
         assertEquals(2, bodies.size)
-        val sent = Json.parseToJsonElement(bodies.last()).jsonObject["recipes"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(listOf("web-sopa-2-pt", "web-sopa-2-en"), sent.map { it["id"]!!.jsonPrimitive.content })
-        assertTrue(sent.all { r -> r["tags"]!!.jsonArray.map { it.jsonPrimitive.content } == listOf("Sopas") })
+        val sent = Json.parseToJsonElement(bodies.last()).jsonObject["recipe"]!!.jsonObject
+        assertEquals("web-sopa-2", sent["id"]!!.jsonPrimitive.content)
+        assertEquals("mcc-recipe/2", sent["format"]!!.jsonPrimitive.content)
+        val m = MultiRecipe.parse(sent.toString())
+        assertEquals(listOf("pt", "en"), m.languages)
+        assertEquals("Sopa" to "Soup", m.inLanguage("pt").title to m.inLanguage("en").title)
+        assertEquals(listOf("Sopas"), m.inLanguage("en").tags, "without this device's My recipes tag")
         // the repository's validator requires mode, also for the default (run)
-        assertTrue(sent.all { r -> r["steps"]!!.jsonArray[1].jsonObject["mode"]?.jsonPrimitive?.content == "run" })
+        assertEquals("run", sent["steps"]!!.jsonArray[1].jsonObject["mode"]?.jsonPrimitive?.content)
+    }
+
+    private val paths = mutableListOf<String>()
+
+    @Test fun translationGoesToTheRecipesFile() {
+        val it = recipe("pt").copy(title = "Zuppa", language = "it")
+        RecipePublisher(url, "t0k").publishTranslation("web-sopa", it)
+        assertEquals(listOf("/v1/recipes/web-sopa/translations"), paths)
+        val sent = Json.parseToJsonElement(bodies.last()).jsonObject
+        assertEquals("it", sent["lang"]!!.jsonPrimitive.content)
+        assertEquals("Zuppa", sent["texts"]!!.jsonObject["title"]!!.jsonPrimitive.content)
+        assertEquals(2, sent["texts"]!!.jsonObject["steps"]!!.jsonArray.size)
+        assertFailsWith<RecipePublisher.Rejected> { RecipePublisher(url, "t0k").publishTranslation("web-gone", it) }
+    }
+
+    @Test fun translationKeepsShapeAndNumbers() {
+        val pt = recipe("pt")
+        val ok = """{"title":"Zuppa","tags":["Mie","Zuppe"],"ingredients":[{"items":["1 cipolla"]}],"steps":["Tagliare.","Cuocere."],"notes":[]}"""
+        val it = AiClient.applyTranslation(pt, ok, "it")
+        assertEquals("it", it.language)
+        assertEquals(pt.id, it.id)
+        assertEquals("1 cipolla", it.ingredients[0].items[0].text)
+        assertEquals(pt.steps[1].let { (it as Step.Machine).segments }, (it.steps[1] as Step.Machine).segments)
+        assertFailsWith<IllegalArgumentException>("a number changed") { AiClient.applyTranslation(pt, ok.replace("1 cipolla", "2 cipolle"), "it") }
+        assertFailsWith<IllegalArgumentException>("a step missing") { AiClient.applyTranslation(pt, ok.replace("\"Tagliare.\",", ""), "it") }
+        assertFailsWith<IllegalArgumentException>("a tag missing") { AiClient.applyTranslation(pt, ok.replace("\"Mie\",", ""), "it") }
+        assertEquals("Italian", AiClient.languageName("it"))
     }
 
     @Test fun retryWithTheSameUploadKeyGetsTheFirstKey() {

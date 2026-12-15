@@ -1,0 +1,158 @@
+{
+ "format": "mcc-recipe/2",
+ "id": "sample-hummus",
+ "languages": [
+  "en",
+  "pt"
+ ],
+ "title": {
+  "en": "Hummus",
+  "pt": "Húmus"
+ },
+ "servings": {
+  "en": "6 portions",
+  "pt": "6 porções"
+ },
+ "activeMinutes": 10,
+ "totalMinutes": 10,
+ "difficulty": "easy",
+ "tags": [
+  {
+   "en": "Dips and spreads",
+   "pt": "Patês e pastas"
+  },
+  {
+   "en": "Vegetarian and vegan",
+   "pt": "Vegetariano e vegano"
+  },
+  {
+   "en": "Sample",
+   "pt": "Exemplo"
+  }
+ ],
+ "image": null,
+ "source": {
+  "kind": "original",
+  "ref": null,
+  "url": null
+ },
+ "ingredients": [
+  {
+   "group": null,
+   "items": [
+    {
+     "text": {
+      "en": "400 g cooked chickpeas, drained",
+      "pt": "400 g de grão-de-bico cozido e escorrido"
+     }
+    },
+    {
+     "text": {
+      "en": "60 g tahini",
+      "pt": "60 g de tahini"
+     }
+    },
+    {
+     "text": {
+      "en": "40 ml lemon juice",
+      "pt": "40 ml de sumo de limão"
+     }
+    },
+    {
+     "text": {
+      "en": "1 garlic clove",
+      "pt": "1 dente de alho"
+     }
+    },
+    {
+     "text": {
+      "en": "30 ml olive oil",
+      "pt": "30 ml de azeite"
+     }
+    },
+    {
+     "text": {
+      "en": "50 ml cold water",
+      "pt": "50 ml de água fria"
+     }
+    },
+    {
+     "text": {
+      "en": "½ tsp salt",
+      "pt": "½ c. de chá de sal"
+     }
+    }
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "type": "weigh",
+   "text": {
+    "en": "Put the chickpeas in the bowl.",
+    "pt": "Coloque o grão-de-bico no copo."
+   },
+   "grams": 400
+  },
+  {
+   "type": "instruction",
+   "text": {
+    "en": "Add the tahini, lemon juice, garlic, olive oil, water and salt.",
+    "pt": "Junte o tahini, o sumo de limão, o alho, o azeite, a água e o sal."
+   }
+  },
+  {
+   "type": "machine",
+   "text": {
+    "en": "Blend.",
+    "pt": "Triture."
+   },
+   "mode": "run",
+   "segments": [
+    {
+     "seconds": 30,
+     "speed": 5,
+     "tempC": 0,
+     "reverse": false
+    },
+    {
+     "seconds": 30,
+     "speed": 7,
+     "tempC": 0,
+     "reverse": false
+    }
+   ]
+  },
+  {
+   "type": "instruction",
+   "text": {
+    "en": "Scrape the sides down with the spatula.",
+    "pt": "Raspe as paredes do copo com a espátula."
+   }
+  },
+  {
+   "type": "machine",
+   "text": {
+    "en": "Blend again until smooth.",
+    "pt": "Triture de novo até ficar cremoso."
+   },
+   "mode": "run",
+   "segments": [
+    {
+     "seconds": 20,
+     "speed": 7,
+     "tempC": 0,
+     "reverse": false
+    }
+   ]
+  },
+  {
+   "type": "instruction",
+   "text": {
+    "en": "Serve with a drizzle of olive oil and some paprika.",
+    "pt": "Sirva com um fio de azeite e um pouco de colorau."
+   }
+  }
+ ],
+ "notes": []
+}

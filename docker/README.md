@@ -9,8 +9,8 @@ One container, one port, one folder:
 
 It is [`recipe-repo/docker/serve.Dockerfile`](../recipe-repo/docker/serve.Dockerfile) (nginx, validation,
 `index.json`) plus the upload service from [`server/`](../server), started in the same container as the owner of
-your recipe folder. The upload service checks a new recipe with the same `build_index.py`, then writes its two files
-(`<key>-pt.json` and `<key>-en.json`) and its photo straight into the folder. The recipe server shows it at its next
+your recipe folder. The upload service checks a new recipe with the same `build_index.py`, then writes its file
+(`<key>.json`, every language) and its photo straight into the folder. The recipe server shows it at its next
 check (every `MCC_REINDEX_SECONDS`, 60 by default).
 
 There is no git repository, no deploy key, and no `yt-dlp`, `ffmpeg` or Whisper, so **video import is off**:

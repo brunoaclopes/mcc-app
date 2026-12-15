@@ -8,18 +8,22 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import mcc.recipe.MultiRecipe
 import mcc.recipe.Recipe
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Sends a finished recipe (both languages) to the recipe server's upload service on the NAS, which checks it,
- * commits it to the recipe repository and redeploys the server. Contract (docs/RECIPE-UPLOAD.md):
+ * Sends a finished recipe (every language it was made in) to the recipe server's upload service on the NAS, which
+ * checks it, commits it to the recipe repository and redeploys the server. Contract (docs/RECIPE-UPLOAD.md):
  *
  *     POST <address>/v1/recipes   Authorization: Bearer <token>   Idempotency-Key: <one per recipe>
- *     {"key": "web-…", "recipes": [<pt recipe>, <en recipe>]}
- *     201 {"key": "…", "ids": ["…-pt", "…-en"]}   409 key taken   422 {"error": "…"}   401 bad token
+ *     {"key": "web-…", "recipe": <mcc-recipe/2, id "web-…", languages ["pt", "en"…]>}
+ *     201 {"key": "…", "ids": ["…"]}   409 key taken   422 {"error": "…"}   401 bad token
+ *
+ *     POST <address>/v1/recipes/<key>/translations   {"lang": "it", "texts": <AiClient.texts>}
+ *     200 {"key": "…", "languages": [...]}   404 no such recipe   422 {"error": "…"}
  *
  * Call from a background thread.
  */
@@ -39,9 +43,20 @@ class RecipePublisher(private val address: String, private val token: String) {
     fun publish(base: String, recipes: List<Recipe>, uploadKey: String? = null): String {
         for (n in 1..9) {
             val key = if (n == 1) base else "$base-$n"
-            try { return post(key, recipes.map { forRepo(it, key) }, uploadKey) } catch (_: Taken) { }
+            try { return post(key, MultiRecipe.of(recipes.map { forRepo(it, key) }, key), uploadKey) } catch (_: Taken) { }
         }
         throw Rejected("no free name for $base")
+    }
+
+    /**
+     * Stores [translated] (a repository recipe translated on this device, [AiClient.translate]) in the recipe's file on
+     * the recipe server, so every device gets it. Throws [Rejected] with the service's reason.
+     */
+    fun publishTranslation(key: String, translated: Recipe) {
+        val lang = translated.language ?: throw Rejected("no language")
+        val body = buildJsonObject { put("lang", lang); put("texts", AiClient.texts(translated)) }.toString()
+        try { request("/v1/recipes/$key/translations", body, 120_000) } catch (e: Failed) { throw Rejected(e.message ?: "HTTP ${e.code}") }
+        catch (_: Taken) { throw Rejected("HTTP 409") }
     }
 
     /**
@@ -78,10 +93,10 @@ class RecipePublisher(private val address: String, private val token: String) {
         IOException("HTTP $code" + ((error ?: text.take(200)).takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""))
 
     /** Returns the key the service stored it under (an earlier try's key, when [uploadKey] was seen before). */
-    private fun post(key: String, recipes: List<Recipe>, uploadKey: String?): String {
+    private fun post(key: String, recipe: MultiRecipe, uploadKey: String?): String {
         val body = buildJsonObject {
             put("key", key)
-            put("recipes", JsonArray(recipes.map { Recipe.json.encodeToJsonElement(Recipe.serializer(), it) }))
+            put("recipe", recipe.json)
         }.toString()
         val reply = try { request("/v1/recipes", body, 120_000, uploadKey) } catch (e: Failed) { throw Rejected(e.message ?: "HTTP ${e.code}") }
         return runCatching { json.parseToJsonElement(reply).jsonObject["key"]?.jsonPrimitive?.contentOrNull }.getOrNull() ?: key
@@ -120,10 +135,10 @@ class RecipePublisher(private val address: String, private val token: String) {
             return "web-$slug"
         }
 
-        /** The repository copy: id <key>-<language>, without this device's "My recipes" tag. */
+        /** The repository copy of one language: id <key>, without this device's "My recipes" tag. */
         fun forRepo(r: Recipe, key: String): Recipe {
             val mine = mcc.app.i18n.L.codes.map { mcc.app.i18n.L.strings(it).tagMine }.toSet()
-            return r.copy(id = "$key-${r.language}", tags = r.tags.filter { it !in mine })
+            return r.copy(id = key, tags = r.tags.filter { it !in mine }, languages = emptyList())
         }
     }
 }

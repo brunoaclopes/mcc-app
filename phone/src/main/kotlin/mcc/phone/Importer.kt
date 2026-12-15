@@ -13,7 +13,7 @@ import mcc.recipe.Recipe
 
 /**
  * Recipe import on the phone: a web page, a video (transcribed by the upload service) or pasted text becomes a machine recipe through the AI proxy, in the
- * phone's language and translated to the other one, then goes to the recipe repository through the NAS upload
+ * phone's recipe language and translated to Portuguese and English (one mcc-recipe/2 recipe), then goes to the recipe repository through the NAS upload
  * service (or stays on this phone). Same code and machine checks as the import on the machine ([AiClient]).
  * Runs in the app scope, so closing the sheet doesn't stop it.
  */
@@ -24,16 +24,19 @@ object Importer {
         object Idle : State()
         data class Working(val stage: Stage, val since: Long) : State()
         /**
-         * [imp] is the recipe in the phone's language (with what the AI was given, for feedback); [other] its translation.
+         * [imp] is the recipe in the phone's recipe language (with what the AI was given, for feedback); [others] its
+         * translations ([AiClient.importLanguages]); [complete] whether every one of them could be made.
          * [error]: why the last publish or revision failed, shown in the sheet (a snackbar would be hidden behind it).
          */
-        data class Ready(val imp: AiClient.Import, val other: Recipe?, val revisions: Int = 0, val error: String? = null,
+        data class Ready(val imp: AiClient.Import, val others: List<Recipe>, val complete: Boolean, val revisions: Int = 0, val error: String? = null,
                          /** Idempotency key for the upload: kept by copy(), so retrying this recipe never adds it twice. */
                          val uploadKey: String = java.util.UUID.randomUUID().toString(),
                          /** For an improved recipe ([tweak]): the id of the recipe it improves. */
                          val tweakOf: String? = null) : State() {
             val main get() = imp.recipe
             val changes get() = imp.changes
+            /** Every language, the recipe language first. */
+            val all get() = listOf(main) + others
         }
         data class Failed(val message: String) : State()
     }
@@ -74,7 +77,6 @@ object Importer {
     fun start(input: String, from: String? = null, force: Boolean = false) {
         if ((_state.value is State.Working && !force) || input.isBlank()) return
         val lang = mcc.app.i18n.L.strings(app.prefs.languageCode()).recipeLanguage
-        val other = if (lang == "pt") "en" else "pt"
         _state.value = State.Working(Stage.READING, System.currentTimeMillis())
         app.scope.launch {
             val res = withContext(Dispatchers.IO) {
@@ -88,7 +90,7 @@ object Importer {
                     } else null
                     val imp = c.importRecipe(link, lang, video, sourceLink)
                     _state.value = State.Working(Stage.TRANSLATING, System.currentTimeMillis())
-                    State.Ready(imp, translate(c, imp.recipe, other))
+                    withTranslations(c, imp)
                 }
             }
             _state.value = res.getOrElse { State.Failed(it.message ?: it.javaClass.simpleName) }
@@ -111,6 +113,17 @@ object Importer {
     // the repository needs both languages; one retry, as translations sometimes come back short
     private fun translate(c: AiClient, r: Recipe, to: String) = runCatching { c.translate(r, to) }.recoverCatching { c.translate(r, to) }.getOrNull()
 
+    /**
+     * The recipe with its translations: to Portuguese and English ([AiClient.importLanguages]) and to every language
+     * [also] has (an improved recipe keeps the languages of the one it improves).
+     */
+    private fun withTranslations(c: AiClient, imp: AiClient.Import, also: List<String> = emptyList(), revisions: Int = 0, tweakOf: String? = null): State.Ready {
+        val lang = imp.recipe.language ?: "en"
+        val wanted = (AiClient.importLanguages(lang) + also).distinct().drop(1)
+        val others = wanted.mapNotNull { translate(c, imp.recipe, it) }
+        return State.Ready(imp, others, complete = others.size == wanted.size, revisions = revisions, tweakOf = tweakOf)
+    }
+
     /** The user's corrections after reviewing the recipe: the AI rewrites it with the feedback, then it is translated again. */
     fun revise(feedback: String) {
         val ready = _state.value as? State.Ready ?: return
@@ -122,7 +135,7 @@ object Importer {
                     val c = ai()
                     val imp = c.revise(ready.imp, feedback.trim())
                     _state.value = State.Working(Stage.TRANSLATING, System.currentTimeMillis())
-                    State.Ready(imp, translate(c, imp.recipe, if (imp.recipe.language == "pt") "en" else "pt"), ready.revisions + 1, tweakOf = ready.tweakOf)
+                    withTranslations(c, imp, ready.others.mapNotNull { it.language }, ready.revisions + 1, ready.tweakOf)
                 }
             }
             _state.value = res.getOrElse { e ->
@@ -141,7 +154,6 @@ object Importer {
      */
     fun tweak(r: Recipe, request: String, mine: Boolean) {
         if (_state.value is State.Working || request.isBlank()) return
-        val other = if (r.language == "en") "pt" else "en"
         _state.value = State.Working(Stage.REVISING, System.currentTimeMillis())
         sheet.value = true
         app.scope.launch {
@@ -150,7 +162,7 @@ object Importer {
                     val c = ai()
                     val imp = c.tweak(r, request.trim(), keepId = mine)
                     _state.value = State.Working(Stage.TRANSLATING, System.currentTimeMillis())
-                    State.Ready(imp, translate(c, imp.recipe, other), tweakOf = r.id)
+                    withTranslations(c, imp, r.availableLanguages, tweakOf = r.id)
                 }
             }
             _state.value = res.getOrElse { State.Failed(it.message ?: it.javaClass.simpleName) }
@@ -160,15 +172,15 @@ object Importer {
         }
     }
 
-    /** Sends both languages to the repository, asks the machine to re-read the index and waits until the server lists it. */
+    /** Sends the recipe (every language, one mcc-recipe/2 file) to the repository, asks the machine to re-read the index and waits until the server lists it. */
     fun publish() {
         val ready = _state.value as? State.Ready ?: return
-        val other = ready.other ?: return
+        if (!ready.complete) return
         val pub = publisher()
         _state.value = State.Working(Stage.PUBLISHING, System.currentTimeMillis())
         app.scope.launch {
-            val pt = if (ready.main.language == "pt") ready.main else other
-            val sent = withContext(Dispatchers.IO) { runCatching { pub.publish(RecipePublisher.keyFor(pt.title), listOf(ready.main, other), ready.uploadKey) } }
+            val pt = ready.all.firstOrNull { it.language == "pt" } ?: ready.main
+            val sent = withContext(Dispatchers.IO) { runCatching { pub.publish(RecipePublisher.keyFor(pt.title), ready.all, ready.uploadKey) } }
             val key = sent.getOrElse { e ->
                 val why = P.s.publishFailed(e.message ?: e.javaClass.simpleName)
                 _state.value = ready.copy(error = why)
@@ -176,7 +188,7 @@ object Importer {
                 return@launch
             }
             _state.value = State.Working(Stage.WAITING, System.currentTimeMillis())
-            val id = "$key-${ready.main.language}"
+            val id = key
             LinkClient.send(Command.Refresh)
             // the NAS rebuilds and redeploys the server: usually under a minute or two
             var live = false
@@ -199,7 +211,7 @@ object Importer {
     fun keepOnPhone() {
         val ready = _state.value as? State.Ready ?: return
         app.scope.launch {
-            val saved = withContext(Dispatchers.IO) { app.store.saveMine(ready.main).also { r -> ready.other?.let { app.store.saveMine(it) } } }
+            val saved = withContext(Dispatchers.IO) { app.store.saveMine(ready.all) }
             ready.tweakOf?.let { if (app.prefs.favourites.has(it)) Recipes.addFavourite(saved.id) }
             Recipes.refresh(force = false)
             _state.value = State.Idle

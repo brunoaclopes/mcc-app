@@ -1,38 +1,56 @@
-# mcc-recipe/1
+# mcc-recipe/2 (and mcc-recipe/1)
 
-One recipe per JSON file (UTF-8). The machine app reads `index.json` and the files it lists from a
+One recipe per JSON file (UTF-8), with every language it has. The machine app reads `index.json` and the files it lists from a
 plain HTTP server (any static file server works). The app caches what it downloads in `/sdcard/Android/data/mcc.app/files/recipes-repo/`.
 
 ```json
 {
-  "format": "mcc-recipe/1",
-  "id": "sample-vegetable-soup-en",
-  "title": "Simple vegetable soup",
-  "language": "en",
-  "servings": "4 portions",
+  "format": "mcc-recipe/2",
+  "id": "sample-vegetable-soup",
+  "languages": ["en", "pt"],
+  "title": { "en": "Simple vegetable soup", "pt": "Sopa de legumes simples" },
+  "servings": { "en": "4 portions", "pt": "4 porções" },
   "activeMinutes": 15,
   "totalMinutes": 45,
   "difficulty": "easy",
-  "tags": ["Soups", "Vegetarian and vegan"],
+  "tags": [ { "en": "Soups", "pt": "Sopas" }, { "en": "Vegetarian and vegan", "pt": "Vegetariano e vegano" } ],
   "image": "images/vegetable-soup.jpg",
   "imageSource": "https://example.org/photos/soup.jpg",
   "source": { "kind": "original", "ref": null, "url": null },
   "nutritionPerServing": { "kcal": 140, "proteinG": 3, "carbsG": 20, "fatG": 7 },
   "ingredients": [
-    { "group": null, "items": [ { "text": "1 onion (100 g)" }, { "text": "700 g water" } ] }
+    { "group": null, "items": [ { "text": { "en": "1 onion (100 g)", "pt": "1 cebola (100 g)" } },
+                                { "text": { "en": "700 g water", "pt": "700 g de água" } } ] }
   ],
   "steps": [
-    { "type": "instruction", "text": "Peel the onion and the garlic." },
-    { "type": "weigh", "text": "Put the onion and the garlic in the bowl.", "grams": 120 },
-    { "type": "machine", "text": "Chop.", "mode": "run",
+    { "type": "instruction", "text": { "en": "Peel the onion and the garlic.", "pt": "Descasque a cebola e o alho." } },
+    { "type": "weigh", "text": { "en": "Put the onion and the garlic in the bowl.", "pt": "Coloque a cebola e o alho no copo." },
+      "grams": 120 },
+    { "type": "machine", "mode": "run",
       "segments": [ { "seconds": 5, "speed": 5, "tempC": 0, "reverse": false } ] },
-    { "type": "machine", "text": "Blend gradually.", "mode": "run",
+    { "type": "machine", "text": { "en": "Blend gradually.", "pt": "Triture progressivamente." }, "mode": "run",
       "segments": [ { "seconds": 10, "speed": 4, "tempC": 0, "reverse": false },
                     { "seconds": 30, "speed": 8, "tempC": 0, "reverse": false } ] }
   ],
   "notes": []
 }
 ```
+
+Required: `format`, `id`, `languages`, `title`, `steps`. Everything else is optional.
+
+**Texts.** Every human text — `title`, `servings`, `tags[]`, `ingredients[].group`, `ingredients[].items[].text`,
+`steps[].text` and `notes[]` — is either a plain string (the same in every language, e.g. a brand name) or an object
+`{"<language>": "…"}` with an entry for every language in `languages`. Everything else (times, grams, machine
+settings, photo, source) appears once and is shared by all languages. The text of a `machine` step is optional: the
+apps describe the settings themselves.
+
+**Languages.** `languages` lists the language codes the file has (`en`, `pt`, `it`, … lower case). The apps show a
+recipe in the language of their interface when the file has it, else in English, else in any language it has, and
+offer to translate it (see *Translations* below).
+
+**mcc-recipe/1** (still read by the apps and the tools): the same fields, but one language per file — plain strings,
+`"language": "en"` instead of `languages`, and the id `<key>-<language>`. `tools/merge_languages.py` turns such files
+into mcc-recipe/2.
 
 Required: `format`, `id`, `title`, `steps`. Everything else is optional.
 
@@ -45,7 +63,7 @@ remote pictures into `images/` as 640x400 JPEGs) or an absolute URL. `imageSourc
 |---|---|---|
 | `instruction` | `text` | shows the text, user taps Next |
 | `weigh` | `text`, `grams`, optional `measure` | tares the scale, shows a progress bar towards `grams`, user taps Next. With `"measure": true` the amount is up to the cook (`grams` is the most it takes) and the scale measures what goes in; the app's generated programs (the automatic soup) work out the following steps from that weight |
-| `machine` | `text`, `mode`, `segments[]` | user taps Start; the segments run back to back |
+| `machine` | optional `text`, `mode`, `segments[]` | user taps Start; the segments run back to back |
 
 `mode`:
 
@@ -95,19 +113,37 @@ original>"}`. The apps show it instead of the original, and `tools/build_index.p
 
 ## Languages
 
-Every recipe exists in Portuguese (`pt`) and English (`en`). Each language version is its own file with the id
-`<key>-<language>`, e.g. `sample-hummus-pt` and `sample-hummus-en`, with the same steps, grams and machine settings;
-only the text differs. `index.json` gives each entry's `key`, so the app shows the version that matches its own
-language, and favourites or history can follow a recipe across languages. `tools/build_index.py`, and with it the
-Docker build, fails when a key is missing one of the languages.
+A recipe is one file, `recipes/<key>.json`, whose id is the key. Keys are free-form (lower case, a–z 0–9 and `-`).
+Recipes added from the phone app use `web-<slug>`. English is the fallback language, so recipes should have it;
+`tools/build_index.py` only notes the ones without it.
 
-Keys are free-form (lower case, a–z 0–9 and `-`). Recipes added from the phone app use `web-<slug>`.
+### Merging one-language files
+
+Older repositories have one mcc-recipe/1 file per language (`<key>-pt.json`, `<key>-en.json`).
+`python3 tools/merge_languages.py` (no AI, no network) merges each pair into `<key>.json`:
+
+- it checks that the versions differ only in their words (same steps, grams, settings, photo) and refuses a pair
+  that does not, leaving its files alone and exiting with 1;
+- a photo only one version has is shared by the merged recipe;
+- a file without a partner becomes a one-language mcc-recipe/2 file;
+- the old files are deleted. `--dry-run` only reports what it would do.
+
+Run `python3 tools/build_index.py` afterwards. Favourites, history, notes and menus kept by the apps under the old
+ids follow the recipe, since the apps match recipes by key.
+
+### Translations
+
+The apps translate a recipe into the language of their interface with the AI, on request (*Translate* on the
+recipe page). Only the texts are sent; the reply must keep the same number of tags, ingredients, steps and notes and
+the same numbers in every text. The translation is kept on the device; when the upload service is configured it is
+also added to the recipe's file in the repository (`POST /v1/recipes/<key>/translations`, docs/RECIPE-UPLOAD.md), as
+one more entry of every text and of `languages`.
 
 ## Repository layout
 
 ```
 index.json                 generated by tools/build_index.py
-recipes/<key>-<lang>.json
+recipes/<key>.json        one file per recipe, every language
 images/<hash>.jpg          generated by tools/fetch_images.py
 ```
 
@@ -115,12 +151,18 @@ images/<hash>.jpg          generated by tools/fetch_images.py
 
 ```json
 { "format": "mcc-index/1", "generated": "…", "recipes": [
-  { "id": "sample-hummus-en", "key": "sample-hummus", "title": "…", "language": "en", "tags": [],
-    "totalMinutes": 10, "image": "images/….jpg", "file": "recipes/sample-hummus-en.json", "sha256": "…",
+  { "id": "sample-hummus", "key": "sample-hummus", "title": "Hummus", "language": "en",
+    "languages": ["en", "pt"], "titles": { "en": "Hummus", "pt": "Húmus" },
+    "tags": ["Dips and spreads"], "tagsByLanguage": { "en": ["Dips and spreads"], "pt": ["Patês e pastas"] },
+    "totalMinutes": 10, "image": "images/….jpg", "file": "recipes/sample-hummus.json", "sha256": "…",
     "blurhash": "LMKKo.IVI-xG%M8^aM-;-=9s$*xu" } ] }
 ```
 
 `blurhash` (optional): a [BlurHash](https://blurha.sh) of the photo (4 x 3 components), only for photos stored in
 `images/`. The apps paint it blurred while the photo loads. `build_index.py` computes it when Pillow is installed
 (kept in `.mcc-blurhash.json` between runs, so a rebuild only works on new or changed photos); without Pillow the
-field is left out. Apps must ignore fields they don't know, and the format stays `mcc-index/1`.
+field is left out.
+
+For a mcc-recipe/2 file, `languages`, `titles` and `tagsByLanguage` give the list in every language; `title`,
+`tags` and `language` are the English ones (or the first language's), for apps that predate mcc-recipe/2. A
+mcc-recipe/1 file gives only `title`, `tags` and `language`. Apps must ignore fields they don't know, and the format stays `mcc-index/1`.

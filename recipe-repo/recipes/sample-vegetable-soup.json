@@ -1,0 +1,217 @@
+{
+ "format": "mcc-recipe/2",
+ "id": "sample-vegetable-soup",
+ "languages": [
+  "en",
+  "pt"
+ ],
+ "title": {
+  "en": "Simple vegetable soup",
+  "pt": "Sopa de legumes simples"
+ },
+ "servings": {
+  "en": "4 portions",
+  "pt": "4 porções"
+ },
+ "activeMinutes": 15,
+ "totalMinutes": 45,
+ "difficulty": "easy",
+ "tags": [
+  {
+   "en": "Soups",
+   "pt": "Sopas"
+  },
+  {
+   "en": "Vegetarian and vegan",
+   "pt": "Vegetariano e vegano"
+  },
+  {
+   "en": "Sample",
+   "pt": "Exemplo"
+  }
+ ],
+ "image": null,
+ "source": {
+  "kind": "original",
+  "ref": null,
+  "url": null
+ },
+ "ingredients": [
+  {
+   "group": null,
+   "items": [
+    {
+     "text": {
+      "en": "1 onion (100 g)",
+      "pt": "1 cebola (100 g)"
+     }
+    },
+    {
+     "text": {
+      "en": "2 garlic cloves",
+      "pt": "2 dentes de alho"
+     }
+    },
+    {
+     "text": {
+      "en": "30 ml olive oil",
+      "pt": "30 ml de azeite"
+     }
+    },
+    {
+     "text": {
+      "en": "2 carrots (200 g)",
+      "pt": "2 cenouras (200 g)"
+     }
+    },
+    {
+     "text": {
+      "en": "1 potato (200 g)",
+      "pt": "1 batata (200 g)"
+     }
+    },
+    {
+     "text": {
+      "en": "1 courgette (200 g)",
+      "pt": "1 curgete (200 g)"
+     }
+    },
+    {
+     "text": {
+      "en": "700 g water",
+      "pt": "700 g de água"
+     }
+    },
+    {
+     "text": {
+      "en": "1 tsp salt",
+      "pt": "1 c. de chá de sal"
+     }
+    }
+   ]
+  }
+ ],
+ "steps": [
+  {
+   "type": "instruction",
+   "text": {
+    "en": "Peel the onion, garlic, carrots and potato. Cut the carrots, potato and courgette into rough pieces.",
+    "pt": "Descasque a cebola, o alho, as cenouras e a batata. Corte as cenouras, a batata e a curgete em pedaços grosseiros."
+   }
+  },
+  {
+   "type": "weigh",
+   "text": {
+    "en": "Put the onion and the garlic in the bowl.",
+    "pt": "Coloque a cebola e o alho no copo."
+   },
+   "grams": 120
+  },
+  {
+   "type": "machine",
+   "text": {
+    "en": "Chop the onion and garlic.",
+    "pt": "Pique a cebola e o alho."
+   },
+   "mode": "run",
+   "segments": [
+    {
+     "seconds": 5,
+     "speed": 5,
+     "tempC": 0,
+     "reverse": false
+    }
+   ]
+  },
+  {
+   "type": "instruction",
+   "text": {
+    "en": "Scrape the sides down with the spatula. Add the olive oil, carrots, potato and courgette.",
+    "pt": "Raspe as paredes do copo com a espátula. Junte o azeite, as cenouras, a batata e a curgete."
+   }
+  },
+  {
+   "type": "machine",
+   "text": {
+    "en": "Soften the vegetables.",
+    "pt": "Aloure os legumes."
+   },
+   "mode": "run",
+   "segments": [
+    {
+     "seconds": 300,
+     "speed": 1,
+     "tempC": 100,
+     "reverse": false
+    }
+   ]
+  },
+  {
+   "type": "weigh",
+   "text": {
+    "en": "Add the water.",
+    "pt": "Junte a água."
+   },
+   "grams": 700
+  },
+  {
+   "type": "machine",
+   "text": {
+    "en": "Cook the soup.",
+    "pt": "Coza a sopa."
+   },
+   "mode": "run",
+   "segments": [
+    {
+     "seconds": 1200,
+     "speed": 1,
+     "tempC": 100,
+     "reverse": false
+    }
+   ]
+  },
+  {
+   "type": "instruction",
+   "text": {
+    "en": "Put the measuring cup in the lid.",
+    "pt": "Coloque o copo medidor na tampa."
+   }
+  },
+  {
+   "type": "machine",
+   "text": {
+    "en": "Blend gradually until smooth.",
+    "pt": "Triture aos poucos até ficar cremosa."
+   },
+   "mode": "run",
+   "segments": [
+    {
+     "seconds": 10,
+     "speed": 4,
+     "tempC": 0,
+     "reverse": false
+    },
+    {
+     "seconds": 10,
+     "speed": 6,
+     "tempC": 0,
+     "reverse": false
+    },
+    {
+     "seconds": 30,
+     "speed": 8,
+     "tempC": 0,
+     "reverse": false
+    }
+   ]
+  },
+  {
+   "type": "instruction",
+   "text": {
+    "en": "Season with salt and serve hot.",
+    "pt": "Tempere com sal e sirva quente."
+   }
+  }
+ ],
+ "notes": []
+}

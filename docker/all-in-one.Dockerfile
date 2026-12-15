@@ -15,7 +15,7 @@ COPY recipe-repo/tools/ /opt/mcc/tools/
 COPY recipe-repo/docker/40-mcc-index.sh /docker-entrypoint.d/40-mcc-index.sh
 COPY docker/50-mcc-upload.sh /docker-entrypoint.d/50-mcc-upload.sh
 COPY docker/all-in-one.nginx.conf /etc/nginx/conf.d/default.conf
-COPY server/app.py server/common.py server/settings.py server/transcript.py server/upload.py server/wyoming.py /app/
+COPY server/app.py server/common.py server/recipe_text.py server/settings.py server/transcript.py server/upload.py server/wyoming.py /app/
 RUN chmod +x /docker-entrypoint.d/40-mcc-index.sh /docker-entrypoint.d/50-mcc-upload.sh \
  && rm -f /usr/share/nginx/html/*.html
 # MCC_UID / MCC_GID: the owner of your recipe folder (ls -ln). MCC_TOKEN: the upload token (empty = recipe server only).

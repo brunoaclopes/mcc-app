@@ -67,7 +67,7 @@ when the run starts (lid, content for heating, speed, time).
   "remote_start": "off",
   "remote_program": null,
   "remote_until": null,
-  "recipe_id": "sample-vegetable-soup-en",
+  "recipe_id": "sample-vegetable-soup",
   "run_total": 1200,
   "run_left": 712,
   "run_elapsed": null,

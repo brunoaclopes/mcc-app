@@ -128,9 +128,9 @@ private fun Working(s: Importer.State.Working) {
 @Composable
 private fun Ready(s: Importer.State.Ready) {
     val S = P.s
-    // review in either language: the translation is what the other language's users will see
-    var showOther by remember(s) { mutableStateOf(false) }
-    val r = if (showOther && s.other != null) s.other else s.main
+    // review in any of its languages: the translations are what other languages' users will see
+    var shown by remember(s) { mutableStateOf(0) }
+    val r = s.all.getOrElse(shown) { s.main }
     var feedback by remember(s) { mutableStateOf("") }
 
     // why the last publish or revision failed, at the top: after the progress view the sheet is scrolled to the top
@@ -141,9 +141,11 @@ private fun Ready(s: Importer.State.Ready) {
     Text(r.title, style = MaterialTheme.typography.titleLarge, color = Mc.text)
     Text(S.importSummary(r.ingredients.sumOf { it.items.size }, r.steps.size, r.steps.count { it is Step.Machine }) +
         (r.servings?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = Mc.text2)
-    if (s.other != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(false to s.main.language, true to s.other.language).forEach { (other, code) ->
-            FilterChip(selected = showOther == other, onClick = { showOther = other }, label = { Text(mcc.app.i18n.L.strings(if (code == "pt") "pt" else "en").languageName) },
+    if (s.others.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        s.all.forEachIndexed { i, v ->
+            val code = v.language ?: "en"
+            val name = if (code in mcc.app.i18n.L.codes) mcc.app.i18n.L.strings(code).languageName else L.s.languageNamed(code)
+            FilterChip(selected = shown == i, onClick = { shown = i }, label = { Text(name) },
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Mc.amber, selectedLabelColor = Mc.onAccent))
         }
     }
@@ -199,7 +201,7 @@ private fun Ready(s: Importer.State.Ready) {
     Spacer(Modifier.height(4.dp))
 
     when {
-        s.other == null -> Text(S.noSecondLanguage, style = MaterialTheme.typography.bodySmall, color = Mc.amber)
+        !s.complete -> Text(S.noSecondLanguage, style = MaterialTheme.typography.bodySmall, color = Mc.amber)
         !Importer.canPublish -> Text(S.publishOff, style = MaterialTheme.typography.bodySmall, color = Mc.text2)
         else -> {
             Text(S.publishHelp, style = MaterialTheme.typography.bodySmall, color = Mc.text2)

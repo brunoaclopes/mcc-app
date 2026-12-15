@@ -3,22 +3,24 @@ package mcc.app.ui
 import mcc.recipe.RecipeIndex
 
 /**
- * The recipes to show, each one once, in the app language. Recipes exist in both languages (ids ending -pt / -en);
- * one that only has the other language still shows, in that language, rather than disappearing.
+ * The recipes to show, each one once, in the recipe language [prefer]. A mcc-recipe/2 entry has every language it has
+ * in one entry ([RecipeIndex.Entry.inLanguage]); older repositories have one entry per language (ids ending -pt / -en),
+ * and the one in [prefer] wins, else the English one. A recipe without [prefer] still shows, in English (or the
+ * language it has), rather than disappearing.
  */
 fun RecipeIndex.visible(prefer: String): List<RecipeIndex.Entry> = recipes.visible(prefer)
 
 fun List<RecipeIndex.Entry>.visible(prefer: String): List<RecipeIndex.Entry> {
-    val base = Regex("-(pt|en)$")
+    fun rank(e: RecipeIndex.Entry) = when { prefer in e.availableLanguages -> 2; "en" in e.availableLanguages -> 1; else -> 0 }
     val seen = HashMap<String, Int>()
     val out = ArrayList<RecipeIndex.Entry>()
     for (e in this) {
-        val key = e.id.replace(base, "")
+        val key = mcc.app.recipeKey(e.id)
         val i = seen[key]
         if (i == null) { seen[key] = out.size; out.add(e) }
-        else if (e.language == prefer && out[i].language != prefer) out[i] = e
+        else if (rank(e) > rank(out[i])) out[i] = e
     }
-    return out
+    return out.map { it.inLanguage(prefer) }
 }
 
 /**

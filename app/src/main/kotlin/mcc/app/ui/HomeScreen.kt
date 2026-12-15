@@ -217,7 +217,7 @@ class HomeScreen(app: AppUi) : Screen(app) {
     /** Loads the reminder's recipe on the Cook screen (in the recipe language, the other one if that is all there is). */
     private fun openPlanned(p: mcc.app.ReadyBy.Plan) {
         val key = mcc.app.recipeKey(p.recipeId)
-        mcc.recipe.Programs.all().firstOrNull { it.id == p.recipeId }?.let { app.cook(it); return }
+        mcc.recipe.Programs.byId(p.recipeId, S.recipeLanguage)?.let { app.cook(it); return }
         val e = app.index?.visible(S.recipeLanguage)?.firstOrNull { mcc.app.recipeKey(it.id) == key } ?: run { app.go("recipes"); return }
         Thread {
             val r = runCatching { app.store.loadRecipe(e) }
@@ -243,7 +243,7 @@ class HomeScreen(app: AppUi) : Screen(app) {
             favs.forEach { e -> row(quickRow(e.title, e.image, e.totalMinutes) { openFavourite(e) }) }
         }
         quickList.addView(label(S.navPrograms).apply { setPadding(0, if (favs.isEmpty()) 0 else T.dp(14), 0, T.dp(2)) })
-        mcc.recipe.Programs.cooking().filter { it.language == lang }.forEach { r -> row(programRow(r)) }
+        mcc.recipe.Programs.cooking(lang).forEach { r -> row(programRow(r)) }
     }
 
     private fun openFavourite(e: mcc.recipe.RecipeIndex.Entry) {

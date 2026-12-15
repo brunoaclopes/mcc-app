@@ -28,7 +28,8 @@ object McOnline {
     const val PAGE_SIZE = 100
     /** Headers the website sends; without device-type the API leaves the ingredient names out. */
     fun headers(lang: String) = mapOf("Accept-Language" to apiLanguage(lang), "device-type" to "web")
-    fun apiLanguage(lang: String) = if (lang == "en") "en-US" else "pt-PT"
+    /** The API's language for a UI language: en-US, pt-PT, it-IT, de-DE… ([RecipeStore] falls back to English when a list comes back empty). */
+    fun apiLanguage(lang: String) = when (lang) { "en" -> "en-US"; "pt" -> "pt-PT"; else -> "$lang-" + lang.uppercase(java.util.Locale.ROOT) }
 
     /** Recipe sources of the API: the website's own recipes, and the ones members published from the Smart app. */
     const val OFFICIAL = "official"
@@ -189,7 +190,7 @@ object McOnline {
 
     /** The first note of a member recipe, in the recipe's language. */
     fun memberNote(lang: String) =
-        if (lang == "en") "Member recipe: written by a Monsieur Cuisine user; its settings are not checked by Monsieur Cuisine. Read each step before you start it."
+        if (lang != "pt") "Member recipe: written by a Monsieur Cuisine user; its settings are not checked by Monsieur Cuisine. Read each step before you start it."
         else "Receita de membro: escrita por um utilizador do Monsieur Cuisine; as definições não são verificadas pelo Monsieur Cuisine. Leia cada passo antes de o iniciar."
 
     private val modeLabels = setOf("mode", "modo", "customized", "steaming", "kneading", "roasting", "turbo", "ramp", "scale",
@@ -314,7 +315,7 @@ object McOnline {
 
     /** "Cozedura lenta: 6 h a 90 °C." (the step text when the source has none). */
     fun programLabel(k: String, sec: Int, t: Int, lang: String): String {
-        val en = lang == "en"
+        val en = lang != "pt"
         val name = programNames[k]?.let { if (en) it.first else it.second } ?: k
         val parts = listOfNotNull(sec.takeIf { it > 0 }?.let(::duration), t.takeIf { it > 0 }?.let { "$it °C" })
         return if (parts.isEmpty()) "$name." else "$name: " + parts.joinToString(if (en) " at " else " a ") + "."
@@ -322,7 +323,7 @@ object McOnline {
 
     /** "Monsieur Cuisine Smart program "Slow cooking": 4 h at 90 °C. …" in the recipe's language. */
     fun foreignProgram(mode: String, p: Setting?, lang: String): String {
-        val en = lang == "en"
+        val en = lang != "pt"
         val name = programNames[key(mode)]?.let { if (en) it.first else it.second } ?: mode.replace('_', ' ')
         val parts = ArrayList<String>()
         val sec = p?.time ?: 0

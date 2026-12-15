@@ -11,12 +11,26 @@ per-app language setting. Adding a language needs no code change: the next relea
 
 You don't need Kotlin, Android Studio or Git to translate. A plain text editor (UTF-8) is enough.
 
+## Recipe language
+
+Recipes are shown in the language of the interface: every recipe (repository, built-in programs, "My recipes")
+appears, in that language when its file has it, else in English, else in any language it has. Online sources are
+asked in that language too (Monsieur Cuisine with `Accept-Language`, Moulinex with its market for the language), with
+English as the fallback. Nothing in the language file is needed for this.
+
+When a recipe lacks the interface language and the AI is set up, its page offers *Translate*: the AI translates only
+the texts, the app checks that the amounts and steps did not change, and keeps the translation on the device. With the
+upload service configured, it is also added to the recipe's file in the repository (docs/RECIPE-UPLOAD.md), so other
+devices get it.
+
+`language.recipes = en` (optional) shows recipes in another language than the interface, e.g. for a language whose
+recipes you'd rather read in English untranslated. `L.s.recipeLanguage` is that override, else the interface code.
+
 ## The file
 
 ```properties
 language.name = Italiano          # the language's own name, as the picker shows it
 language.locale = it-IT           # for dates and capital letters
-language.recipes = en             # which recipes to show with it: en or pt (the recipe sources have only those)
 
 navHome = Home
 cancelRecipeBody = {title} closes and the machine stops if it is running.
@@ -81,7 +95,6 @@ your language, in the right place and marked `# TRANSLATE:`:
 - Grammar that differs by number or case (plurals, step sentences, enum names) is chosen in Kotlin; only the
   wording is in the files. Durations ("2 min 5 s") and short times ("1 h 30") are the same in every language and
   stay in the code.
-- The UI language and the recipe language are separate: `L.s.recipeLanguage` (from `language.recipes`) decides
-  which recipes, programs and online recipes are shown. Use it, not `L.s.code`, for anything about recipes.
+- Use `L.s.recipeLanguage`, not `L.s.code`, for anything about recipes (see *Recipe language* below).
 - The apps load the files from their assets (`L.init(assets)` in `MachineApp` and `PhoneApp`); unit tests read them
   from the classpath.

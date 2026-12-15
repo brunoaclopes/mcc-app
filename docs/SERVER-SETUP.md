@@ -45,8 +45,9 @@ git push -u origin main
 ```
 
 The format is in [recipe-repo/FORMAT.md](../recipe-repo/FORMAT.md); how to add recipes by hand or with the
-converters is in [recipe-repo/README.md](../recipe-repo/README.md). Every recipe needs a Portuguese and an English
-file (`<key>-pt.json`, `<key>-en.json`), and the build fails if one is missing.
+converters is in [recipe-repo/README.md](../recipe-repo/README.md). A recipe is one file (`<key>.json`) with all
+its languages; English is the fallback. Older one-file-per-language repositories are merged with
+`tools/merge_languages.py`.
 
 When the template gets new tools, copy `tools/`, `converters/`, `tests/`, `docker/` and `Dockerfile` from
 `mcc-app/recipe-repo/` into your repository. Your `recipes/` and `images/` stay as they are.
@@ -133,7 +134,7 @@ shown.
 
 ## 4. Upload service
 
-The upload service lets the phone add recipes to your repository: it checks them, writes both languages, commits
+The upload service lets the phone add recipes to your repository: it checks them, writes them (every language in one file), commits
 and pushes. It also fetches video transcripts for the import. Use the ready-made image
 **`ghcr.io/brunoaclopes/mcc-server`** (rebuilt every week, so yt-dlp stays current), or build it from
 [`server/`](../server).

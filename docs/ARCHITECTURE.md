@@ -26,10 +26,14 @@
 
 ### `recipe/`: pure Kotlin, no Android
 
-- `Recipe.kt`: the `mcc-recipe/1` model and parser ([../recipe-repo/FORMAT.md](../recipe-repo/FORMAT.md)).
+- `Recipe.kt`: the recipe model (one language) and parser ([../recipe-repo/FORMAT.md](../recipe-repo/FORMAT.md));
+  `Recipe.parse(text, lang)` reads `mcc-recipe/1` and `mcc-recipe/2`.
+- `Multilingual.kt`: `mcc-recipe/2`, one recipe with every language. `LText.pick(lang)` (the language, else English,
+  else any), `MultiRecipe.inLanguage(lang)` gives the one-language `Recipe` the rest of the app uses,
+  `MultiRecipe.of(versions)` merges versions that differ only in their words, `withLanguage` adds a translation.
 - `MachinePlan.kt`: turns a machine step into `RunRequest`s (speed ramps, and the knead and roast presets that
   mirror the stock app).
-- `Programs.kt`: the built-in automatic programs (eggs, rice, steaming, cleaning…) as recipes in both languages.
+- `Programs.kt`: the built-in automatic programs (eggs, rice, steaming, cleaning…) as one recipe each with English and Portuguese texts (ids without a language suffix).
 - `Soup.kt`: the automatic soup. The cook picks how firm the vegetables are, the texture (chunky, or blended at one
   of three levels) and an optional onion base, and just puts the vegetables in: that weigh step measures them
   (`measure`), and when it ends the runner asks `Generated` for the same recipe worked out for the weighed amount
@@ -225,8 +229,14 @@ decides them (tested in `machine/`).
   ([TRANSLATING.md](TRANSLATING.md)). `LanguageFilesTest` fails the build when a text the code asks for is missing
   from English or Portuguese, or a translation breaks a placeholder; other languages may lag behind and show the
   missing texts in English. The machine and recipe layers return codes, never sentences. The first-run language
-  follows the tablet when there is a file for it, otherwise English. Changing it rebuilds the screens; the recipe
-  filter follows the language's `language.recipes` (en or pt).
+  follows the tablet when there is a file for it, otherwise English. Changing it rebuilds the screens. Recipes follow
+  `L.s.recipeLanguage`: the UI language unless its file sets `language.recipes`. Every recipe is listed, in that
+  language or else English (`visible()` in `ui/RecipeFilter.kt` keeps one entry per key); favourites, history, notes,
+  menus and ready-by keep the key (`recipeKey()`), so they survive the move from `<key>-pt`/`<key>-en` ids.
+- **Recipe translations**: *Translate* (machine and phone recipe pages, when the recipe lacks the UI language and the
+  AI is set up) sends only the texts (`AiClient.translate`), checks counts and numbers (`applyTranslation`), keeps the
+  result in `translations/<lang>/<key>.json` (or in the file itself for "My recipes") and, with the upload service
+  set, sends it to `POST /v1/recipes/<key>/translations` (`RecipePublisher.publishTranslation`).
 - **Day / night**: `T.apply(night)` swaps the whole palette. Auto follows sunrise and sunset for the location in
   Settings (or an estimate from the time zone) and is checked every 30 s, but never while a field is being edited
   or a dialog is open. A switch re-creates the activity behind a cross-fade; the machine state lives in the
