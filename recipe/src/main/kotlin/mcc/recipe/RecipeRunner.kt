@@ -155,7 +155,6 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
         if (fresh) {
             if (step.mode == Mode.KNEAD) {
                 heavyKnead = machine.snapshot(nowMillis).contentGrams?.let { it > machine.kneadContentLimitGrams } ?: false
-                heavyKnead = heavyKnead && machine.heavyDoughEnabled
             }
             plan = planFor(step)
         }

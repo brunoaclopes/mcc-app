@@ -122,8 +122,6 @@ interface MachineApi {
     fun retime(remainingMillis: Long, nowMillis: Long): StartResult
     /** The longest [req] may run (its whole duration), with the current settings. */
     fun maxDurationFor(req: RunRequest): Long
-    /** Opt-in (Settings): kneading above [kneadContentLimitGrams] is allowed, in gentle bursts. Off by default. */
-    val heavyDoughEnabled: Boolean get() = false
     /** Most grams of dough the stock kneading preset takes; above it kneading goes on in gentle bursts. */
     val kneadContentLimitGrams: Int get() = 600
     /** The speed those gentle bursts may use. */
@@ -139,8 +137,6 @@ class MachineController(
     val limits: SafetyLimits = SafetyLimits(),
     private val onStopped: (StopReason, String?) -> Unit = { _, _ -> },
 ) : MachineApi {
-    /** Heavy dough (Settings, off by default, beyond the manufacturer's 600 g): see [SafetyLimits.maxHeavyKneadContentGrams]. */
-    @Volatile override var heavyDoughEnabled: Boolean = false
     override val kneadContentLimitGrams: Int get() = limits.maxKneadContentGrams
     override val heavyKneadSpeed: Int get() = limits.heavyKneadSpeed
     private val reader = RxFrameReader()
@@ -284,8 +280,6 @@ class MachineController(
                 when {
                     req.temperatureC > 0 -> r("kneading cannot heat", RejectCode.KNEAD_HEAT)
                     req.speedLevel > limits.maxKneadSpeed -> r("kneading allows speed <= ${limits.maxKneadSpeed}", RejectCode.KNEAD_SPEED, limits.maxKneadSpeed)
-                    // off (default): exactly the stock limit
-                    !heavyDoughEnabled && content > limits.maxKneadContentGrams -> r("kneading allows <= ${limits.maxKneadContentGrams} g", RejectCode.KNEAD_TOO_MUCH, limits.maxKneadContentGrams)
                     content > limits.maxHeavyKneadContentGrams -> r("kneading allows <= ${limits.maxHeavyKneadContentGrams} g", RejectCode.KNEAD_TOO_MUCH, limits.maxHeavyKneadContentGrams)
                     // heavy dough: only the gentle bursts (and the rests between them) of RecipeRunner
                     content > limits.maxKneadContentGrams && req.speedLevel > limits.heavyKneadSpeed ->

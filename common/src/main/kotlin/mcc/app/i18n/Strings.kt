@@ -96,6 +96,7 @@ class Strings(private val tx: Texts) {
     val stopwatch = tx["stopwatch"]; val elapsed = tx["elapsed"]; fun waitingForHeat(c: Int) = tx.f("waitingForHeat", "c" to c)
     /** Shown under the timer when a kneading step runs in bursts with pauses because the bowl holds a lot of dough. */
     val gentleKnead = tx["gentleKnead"]
+    val heavyDoughTitle = tx["heavyDoughTitle"]; val heavyDoughBody = tx["heavyDoughBody"]; val heavyDoughOk = tx["heavyDoughOk"]
     // the automatic soup
     val soupTitle = tx["soupTitle"]; val soupSubtitle = tx["soupSubtitle"]; val soupVeg = tx["soupVeg"]; val soupVegHelp = tx["soupVegHelp"]
     val soupKind = tx["soupKind"]; val soupTender = tx["soupTender"]; val soupMixed = tx["soupMixed"]; val soupFirm = tx["soupFirm"]; val soupKindHelp = tx["soupKindHelp"]
@@ -124,7 +125,6 @@ class Strings(private val tx: Texts) {
     fun recipesCount(n: Int) = tx.plural("recipesCount", n)
     fun stepsCount(n: Int) = tx.f("stepsCount", "n" to n)
     val offlineCopy = tx["offlineCopy"]; val serverUnreachable = tx["serverUnreachable"]
-    val heavyDoughSetting = tx["heavyDoughSetting"]; val heavyDoughHelp = tx["heavyDoughHelp"]
     val longRunsSetting = tx["longRunsSetting"]; val longRunsHelp = tx["longRunsHelp"]
     val onlineUnreachable = tx["onlineUnreachable"]; val onlineSetting = tx["onlineSetting"]; val onlineHelp = tx["onlineHelp"]; val tagOnline = tx["tagOnline"]
     val memberSetting = tx["memberSetting"]; val memberHelp = tx["memberHelp"]; val tagMember = tx["tagMember"]

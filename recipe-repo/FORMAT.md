@@ -53,9 +53,8 @@ remote pictures into `images/` as 640x400 JPEGs) or an absolute URL. `imageSourc
   `tempC` 0 or 37-130, `reverse`. Several segments = a speed ramp.
 * `turbo`: turbo pulse(s). `seconds` per segment; speed/temperature ignored.
 * `knead`: `seconds` = total kneading time (the app expands it like the stock preset). With more than 600 g in the
-  bowl, which the stock preset refuses, the app refuses too, unless the user switched on **Heavy dough (experimental)**
-  in Settings (off by default; beyond the manufacturer's limit, untested on a machine). Then the app kneads for the same total time in bursts of 20 s at speed 2, the
-  blade turning one way and then the other, with a 20 s rest between them, up to 1200 g (`SafetyLimits`).
+  bowl, which the stock preset refuses, the app kneads for the same total time in bursts of 20 s at speed 2, the
+  blade turning one way and then the other, with a 20 s rest between them, up to 1200 g (`SafetyLimits`). This goes past the manufacturer's limit, so the Cook screen shows a notice once when it starts.
 * `roast`: `seconds`, `tempC` (default 130).
 * `steam`: `seconds` = steaming time after preheat.
 

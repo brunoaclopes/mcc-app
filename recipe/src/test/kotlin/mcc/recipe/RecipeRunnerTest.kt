@@ -252,19 +252,8 @@ class RecipeRunnerTest {
         assertEquals(listOf(2, 0, 2), MachinePlan.heavyKnead(45_000, 2).map { it.speedLevel })
     }
 
-    @Test fun kneadingHeavyDoughIsNotPlannedWhileTheSettingIsOff() {
-        controller.userEnabledModes = setOf(RunMode.KNEAD)
-        readyToHeat() // 1000 g in the bowl, heavy dough off (the default)
-        val r = RecipeRunner(recipe(Step.Machine(mode = Mode.KNEAD, segments = listOf(Segment(140)))), controller)
-        assertEquals(false, r.state(now).gentleKnead)
-        r.start(now)
-        assertEquals(false, r.state(now).gentleKnead)
-        assertEquals(false, controller.snapshot(now).running, "refused as before")
-    }
-
     @Test fun kneadingHeavyDoughRunsInGentleBurstsInsteadOfBeingRefused() {
         controller.userEnabledModes = setOf(RunMode.KNEAD)
-        controller.heavyDoughEnabled = true
         readyToHeat() // 1000 g in the bowl: more than the stock preset takes
         val r = RecipeRunner(recipe(Step.Machine(mode = Mode.KNEAD, segments = listOf(Segment(140))), Step.Instruction("next")), controller)
         assertTrue(r.start(now), "not refused")

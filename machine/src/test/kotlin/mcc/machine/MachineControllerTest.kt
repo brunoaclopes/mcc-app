@@ -110,21 +110,9 @@ class MachineControllerTest {
         assertIs<StartResult.Rejected>(c.start(RunRequest(1, 131, 60_000), 20))
     }
 
-    @Test fun heavyDoughIsOffByDefaultAndKneadingAbove600gIsRefused() {
-        val c = controller()
-        c.userEnabledModes = setOf(RunMode.KNEAD)
-        c.feed(rx(weight = 0), 0); c.setEmptyBowlReference(0); c.feed(rx(weight = 1000), 10)
-        for (speed in listOf(0, 2, 4)) {
-            val r = c.start(RunRequest(speed, 0, 20_000, mode = RunMode.KNEAD), 20)
-            assertIs<StartResult.Rejected>(r)
-            assertEquals(RejectCode.KNEAD_TOO_MUCH, r.code); assertEquals(600, r.value)
-        }
-    }
-
     @Test fun heavyDoughKneadsOnlyInGentleBurstsUpToTheHeavyLimit() {
         val c = controller()
         c.userEnabledModes = setOf(RunMode.KNEAD)
-        c.heavyDoughEnabled = true
         c.feed(rx(weight = 0), 0); c.setEmptyBowlReference(0); c.feed(rx(weight = 1000), 10)
         val fast = c.start(RunRequest(4, 0, 20_000, reverse = true, mode = RunMode.KNEAD), 20)
         assertIs<StartResult.Rejected>(fast, "the stock speed is refused above 600 g")
