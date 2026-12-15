@@ -545,7 +545,8 @@ class CookScreen(app: AppUi) : Screen(app) {
         val f = MachineService.snapshot?.lastFrame
         val bowl = if (f != null && f.temperatureStepC > 0) S.bowlTemp(f.temperatureStepC) else ""
         // the time ran out before the bowl got hot: it keeps heating, and says so
-        ring.sub = st.heatingTo?.let { S.waitingForHeat(it) + (if (bowl.isNotEmpty()) " · $bowl" else "") } ?: bowl
+        ring.sub = st.heatingTo?.let { S.waitingForHeat(it) + (if (bowl.isNotEmpty()) " · $bowl" else "") }
+            ?: if (st.gentleKnead) S.gentleKnead else bowl
         if (st.heatingTo != null) ring.value = "${f?.temperatureStepC?.takeIf { it > 0 } ?: "<37"}°"
         val done = if (st.heatingTo != null) 1f else if (total > 0) (total - left) / total.toFloat() else 0f
         ring.setFraction(done)

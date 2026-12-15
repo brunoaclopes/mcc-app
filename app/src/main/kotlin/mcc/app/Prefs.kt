@@ -13,6 +13,9 @@ class Prefs(context: Context) {
      * Long low-temperature programs (slow cooking, sous-vide, fermentation): runs up to 12 h at 95 °C or less and
      * speed 0–1 (SafetyLimits.maxLongRunMillis). Off until switched on after the supervised test (TEST-PLAN T19).
      */
+    var heavyDough: Boolean
+        get() = sp.getBoolean("heavyDough", false)
+        set(v) = sp.edit().putBoolean("heavyDough", v).apply()
     var longRuns: Boolean
         get() = sp.getBoolean("longRuns", false)
         set(v) = sp.edit().putBoolean("longRuns", v).apply()

@@ -11,10 +11,15 @@ object MachinePlan {
     const val TURBO_SPEED = 10
     const val STEAM_TEMP_C = 120 // stock preset: temperature level 17
 
-    fun expand(step: Step.Machine): List<RunRequest> = when (step.mode) {
+    /** Heavy dough: a burst of this long, then a rest of this long, over and over ([heavyKnead]). */
+    const val HEAVY_BURST_MILLIS = 20_000L
+    const val HEAVY_PAUSE_MILLIS = 20_000L
+
+    /** [heavy]: the bowl holds more dough than the stock kneading preset takes, so kneading is [heavyKnead] at [heavySpeed]. */
+    fun expand(step: Step.Machine, heavy: Boolean = false, heavySpeed: Int = 2): List<RunRequest> = when (step.mode) {
         Mode.RUN -> step.segments.map { RunRequest(it.speed, it.tempC, it.seconds * 1000L, it.reverse, RunMode.NORMAL) }
         Mode.TURBO -> step.segments.map { RunRequest(TURBO_SPEED, 0, it.seconds * 1000L, false, RunMode.TURBO) }
-        Mode.KNEAD -> step.segments.flatMap { knead(it.seconds * 1000L) }
+        Mode.KNEAD -> step.segments.flatMap { if (heavy) heavyKnead(it.seconds * 1000L, heavySpeed) else knead(it.seconds * 1000L) }
         Mode.ROAST -> step.segments.flatMap { roast(it.seconds * 1000L, if (it.tempC > 0) it.tempC else 130) }
         // stock Varoma preset: speed 1 in reverse (MachineConfiguration(3, 1, 1, 17)), the blunt side keeps the water moving
         Mode.STEAM -> step.segments.map { RunRequest(1, STEAM_TEMP_C, it.seconds * 1000L, true, RunMode.STEAM) }
@@ -30,6 +35,29 @@ object MachinePlan {
             RunRequest(0, 0, rest, reverse = false, mode = RunMode.KNEAD),
             RunRequest(4, 0, last, reverse = false, mode = RunMode.KNEAD),
         ).filter { it.durationMillis > 0 }
+    }
+
+    /**
+     * Kneading more dough than the stock preset takes: bursts of [HEAVY_BURST_MILLIS] at a low [speed], the blade
+     * turning one way and then the other, with a rest of [HEAVY_PAUSE_MILLIS] between them, for the same total time
+     * as the recipe says. It always ends on a burst (a rest is only added when more than a rest is left), so time
+     * added at the end of the step is kneading time.
+     */
+    fun heavyKnead(totalMillis: Long, speed: Int): List<RunRequest> {
+        val out = ArrayList<RunRequest>()
+        var left = totalMillis
+        var reverse = true
+        while (left > 0) {
+            val burst = minOf(HEAVY_BURST_MILLIS, left)
+            out += RunRequest(speed, 0, burst, reverse, RunMode.KNEAD)
+            left -= burst
+            reverse = !reverse
+            if (left > HEAVY_PAUSE_MILLIS) {
+                out += RunRequest(0, 0, HEAVY_PAUSE_MILLIS, false, RunMode.KNEAD)
+                left -= HEAVY_PAUSE_MILLIS
+            }
+        }
+        return out
     }
 
     /**

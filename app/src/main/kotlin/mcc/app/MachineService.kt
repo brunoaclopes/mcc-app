@@ -250,6 +250,7 @@ class MachineService : Service() {
         val p = Prefs(this)
         controller.userEnabledModes = setOf(RunMode.TURBO, RunMode.KNEAD, RunMode.ROAST, RunMode.STEAM)
         controller.longRunsEnabled = p.longRuns
+        controller.heavyDoughEnabled = p.heavyDough
         remoteEnabled = p.remoteStart
     }
 
@@ -262,6 +263,8 @@ class MachineService : Service() {
     fun setAutoWeigh(on: Boolean) = synchronized(lock) { prefs.autoWeigh = on; runner?.autoAdvanceWeigh = on }
     /** Long low-temperature programs (up to 12 h at 95 °C or less, speed 0–1); applies from the next start. */
     fun setLongRuns(on: Boolean) { prefs.longRuns = on; controller.longRunsEnabled = on }
+    /** Opt-in kneading above 600 g, in gentle bursts; applies from the next kneading step. */
+    fun setHeavyDough(on: Boolean) { prefs.heavyDough = on; controller.heavyDoughEnabled = on }
 
     /**
      * Keep warm after a heated recipe: 30 min at 70 °C, speed 1 in reverse (stirs without cutting, nothing sticks).

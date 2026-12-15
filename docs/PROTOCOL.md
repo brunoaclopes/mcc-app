@@ -73,7 +73,7 @@ limits below, and mcc-app does the same in `SafetyLimits`:
 - speed 0–10; at most 3 while heating; at most 3 in reverse (4 when kneading);
 - at most 99 min, and at most 15 min above speed 6;
 - turbo at most 600 s, and not when the bowl is at 60 °C or more;
-- kneading at most 600 g; at most 130 °C.
+- kneading at most 600 g (opt-in, off by default, Settings "Heavy dough (experimental)": this app goes on to 1200 g in gentle bursts at speed 2 with rests, see `SafetyLimits.maxHeavyKneadContentGrams`); at most 130 °C.
 
 ## Other hardware on the tablet
 

@@ -233,6 +233,7 @@ class SettingsScreen(app: AppUi) : Screen(app) {
         }
         toggle(mc, Icon.SCALE, T.TEAL, S.autoWeighSetting, S.autoWeighHelp, p.autoWeigh) { app.service?.setAutoWeigh(it) ?: run { p.autoWeigh = it } }
         toggle(mc, Icon.MOON, T.TEAL, S.longRunsSetting, S.longRunsHelp, p.longRuns) { app.service?.setLongRuns(it) ?: run { p.longRuns = it } }
+        toggle(mc, Icon.MOON, T.TEAL, S.heavyDoughSetting, S.heavyDoughHelp, p.heavyDough) { app.service?.setHeavyDough(it) ?: run { p.heavyDough = it } }
         toggle(mc, Icon.HOME, T.TEAL, S.bootSetting, S.bootHelp, p.openAtBoot) { p.openAtBoot = it }
         toggle(mc, Icon.REFRESH, T.TEAL, S.updateSetting, S.updateHelp, p.updateCheck) { app.service?.setUpdateCheck(it) ?: run { p.updateCheck = it } }
         val afterLabel = label(mc, S.standbyAfter)
