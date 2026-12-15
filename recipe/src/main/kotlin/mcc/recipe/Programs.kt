@@ -11,7 +11,7 @@ object Programs {
     /** Photos ship inside the app (app/src/main/assets/programs/, credits in THIRD-PARTY.md). */
     const val ASSET = "asset:programs/"
     /** Programs without a bundled photo yet: they get a drawn cover. */
-    private val DRAWN = emptySet<String>()
+    private val DRAWN = setOf("clean-prewash")
 
     fun all(): List<Recipe> = listOf("en", "pt").flatMap { lang -> defs.map { it(Txt(lang)) } }
 
@@ -194,6 +194,18 @@ object Programs {
                 "Esvazie o copo e seque-o, com a tampa. Restos agarrados às lâminas saem com uma escova.")),
             notes = listOf(x.t("For burnt-on food, use the intensive cleaning.",
                 "Para restos queimados, use a limpeza intensiva."))) },
+        { x -> recipe(x, "clean-prewash", x.t("Prewash", "Pré-lavagem"), 6,
+            listOf(x.t("500 g water", "500 g de água"), x.t("1 drop of washing-up liquid", "1 gota de detergente da loiça")),
+            say(x.t("Empty the bowl and scrape off any big leftovers.", "Esvazie o copo e retire os restos maiores.")),
+            weigh(x.t("Pour in the water and add one drop of washing-up liquid (more makes foam).",
+                "Deite a água e junte uma gota de detergente (mais faz espuma)."), 500),
+            say(x.t("Close the lid and put the measuring cup in.", "Feche a tampa e coloque o copo medidor.")),
+            run(x.t("Soak warm (4 min) to loosen what is stuck.", "Amolecer a quente (4 min) para soltar o que está agarrado."),
+                seg(4.0, 2, 60)),
+            say(x.t("Pour out the water, then wash the bowl by hand or in the dishwasher.",
+                "Despeje a água e lave o copo à mão ou na máquina da loiça.")),
+            notes = listOf(x.t("A quick soak before washing, not a full cleaning: it does not rinse.",
+                "Uma demolha rápida antes de lavar, não é uma limpeza completa: não enxagua."))) },
         { x -> recipe(x, "clean-deep", x.t("Intensive cleaning", "Limpeza intensiva"), 12,
             listOf(x.t("1000 g hot water", "1000 g de água quente"), x.t("2 tbsp white vinegar", "2 c. de sopa de vinagre branco"),
                 x.t("500 g clean water to rinse", "500 g de água limpa para enxaguar")),
