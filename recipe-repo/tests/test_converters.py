@@ -98,20 +98,87 @@ class Repository(unittest.TestCase):
             r = json.loads(p.read_text(encoding="utf-8"))
             self.assertEqual([], mcc_format.validate(r), p.name)
 
-    def test_every_recipe_in_every_language(self):
+    def test_samples_are_one_file_with_both_languages(self):
         root = Path(__file__).resolve().parent.parent
         entries = []
         for p in (root / "recipes").glob("*.json"):
             r = json.loads(p.read_text(encoding="utf-8"))
-            self.assertTrue(r["id"].endswith("-" + r["language"]), p.name)
-            entries.append({"key": r["id"][:-len(r["language"]) - 1], "language": r["language"]})
+            self.assertEqual(mcc_format.FORMAT2, r["format"], p.name)
+            self.assertEqual(p.stem, r["id"])
+            entries.append(build_index.entry(r, p.name, p.read_bytes()))
         self.assertEqual([], build_index.missing_translations(entries))
+        self.assertEqual([], build_index.duplicate_keys(entries))
+
+
+V1 = {"format": "mcc-recipe/1", "id": "soup-en", "title": "Soup", "language": "en", "servings": "4 portions",
+      "tags": ["Soups"], "image": None,
+      "ingredients": [{"group": None, "items": [{"text": "1 onion (100 g)"}]}],
+      "steps": [{"type": "weigh", "text": "Put the onion in the bowl.", "grams": 100},
+                {"type": "machine", "text": "Chop.", "mode": "run",
+                 "segments": [{"seconds": 5, "speed": 5, "tempC": 0, "reverse": False}]}],
+      "notes": ["Keeps 2 days."]}
+V1_PT = dict(V1, id="soup-pt", title="Sopa", language="pt", servings="4 doses", tags=["Sopas"],
+             ingredients=[{"group": None, "items": [{"text": "1 cebola (100 g)"}]}],
+             steps=[dict(V1["steps"][0], text="Coloque a cebola no copo."), dict(V1["steps"][1], text="Picar.")],
+             notes=["Dura 2 dias."], image="images/soup.jpg")
 
 
 class Languages(unittest.TestCase):
     def test_missing_translation_reported(self):
-        entries = [{"key": "a", "language": "pt"}, {"key": "a", "language": "en"}, {"key": "b", "language": "pt"}]
+        entries = [{"key": "a", "language": "pt"}, {"key": "a", "language": "en"}, {"key": "b", "language": "pt"},
+                   {"key": "c", "language": "en", "languages": ["en", "pt"]}]
         self.assertEqual(["b: no en version"], build_index.missing_translations(entries))
+
+    def test_merge_and_resolve(self):
+        m = mcc_format.merge([V1, dict(V1_PT, image=None)], "soup")
+        self.assertEqual([], mcc_format.validate(m))
+        self.assertEqual({"en": "Soup", "pt": "Sopa"}, m["title"])
+        self.assertEqual(["en", "pt"], m["languages"])
+        self.assertNotIn("language", m)
+        self.assertEqual("Picar.", mcc_format.resolve(m, "pt")["steps"][1]["text"])
+        self.assertEqual(100, m["steps"][0]["grams"])
+        it = mcc_format.resolve(m, "it")
+        self.assertEqual(("Soup", "en"), (it["title"], it["language"]), "English where the recipe lacks the language")
+
+    def test_merge_refuses_a_different_recipe(self):
+        other = dict(V1_PT, image=None, steps=[dict(V1_PT["steps"][0], grams=200), V1_PT["steps"][1]])
+        with self.assertRaises(ValueError):
+            mcc_format.merge([V1, other], "soup")
+
+    def test_v2_validation(self):
+        m = mcc_format.merge([V1, dict(V1_PT, image=None)], "soup")
+        bad = dict(m, title={"en": "Soup"})
+        self.assertTrue(any("no pt text" in p for p in mcc_format.validate(bad)))
+        self.assertTrue(mcc_format.validate(dict(m, languages=[])))
+        self.assertTrue(mcc_format.validate(dict(m, title=3)))
+        plain = dict(m, servings="4")  # a plain string is the same in every language
+        self.assertEqual([], mcc_format.validate(plain))
+        no_text = dict(m, steps=[m["steps"][0], {k: v for k, v in m["steps"][1].items() if k != "text"}])
+        self.assertEqual([], mcc_format.validate(no_text), "a machine step may have no text")
+
+    def test_add_language(self):
+        m = mcc_format.merge([V1, dict(V1_PT, image=None)], "soup")
+        it = dict(mcc_format.resolve(m, "en"), title="Zuppa")
+        m2 = mcc_format.add_language(m, "it", it)
+        self.assertEqual(["en", "pt", "it"], m2["languages"])
+        self.assertEqual("Zuppa", m2["title"]["it"])
+        self.assertEqual([], mcc_format.validate(m2))
+
+    def test_merge_languages_tool(self):
+        import tempfile
+        import merge_languages
+        with tempfile.TemporaryDirectory() as d:
+            rec = Path(d, "recipes")
+            rec.mkdir()
+            for r in (V1, V1_PT, dict(V1, id="alone-pt", language="pt"),
+                      dict(V1, id="bad-en"), dict(V1_PT, id="bad-pt", steps=[V1_PT["steps"][0]])):
+                (rec / f"{r['id']}.json").write_text(json.dumps(r), encoding="utf-8")
+            self.assertEqual(1, merge_languages.main(["x", d]))  # "bad" differs: reported, left alone
+            names = sorted(p.name for p in rec.iterdir())
+            self.assertEqual(["alone.json", "bad-en.json", "bad-pt.json", "soup.json"], names)
+            soup = json.loads((rec / "soup.json").read_text(encoding="utf-8"))
+            self.assertEqual("images/soup.jpg", soup["image"], "a photo only one language had goes to all")
+            self.assertEqual(["pt"], json.loads((rec / "alone.json").read_text(encoding="utf-8"))["languages"])
 
 
 if __name__ == "__main__":

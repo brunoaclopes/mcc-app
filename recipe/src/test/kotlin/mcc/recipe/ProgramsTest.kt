@@ -6,9 +6,9 @@ import kotlin.test.assertTrue
 
 class ProgramsTest {
     @Test fun everyProgramIsValidAndFitsTheMachine() {
-        val all = Programs.all()
+        val all = Programs.LANGUAGES.flatMap { Programs.all(it) }
         assertTrue(all.size >= 18)
-        assertEquals(all.size, all.map { it.id }.toSet().size, "ids must be unique")
+        assertEquals(Programs.multi.size, Programs.multi.map { it.id }.toSet().size, "ids must be unique")
         for (r in all) {
             assertEquals(emptyList(), r.validate(), r.id)
             assertEquals(emptyList(), RecipeFit.problems(r, RecipeFit.SPECIAL), r.id)
@@ -18,12 +18,13 @@ class ProgramsTest {
     }
 
     @Test fun bothLanguagesHaveTheSamePrograms() {
-        val ids = Programs.all().groupBy { it.language }.mapValues { (_, v) -> v.map { it.id.removeSuffix("-${it.language}") }.toSet() }
-        assertEquals(ids["en"], ids["pt"])
+        for (m in Programs.multi) assertEquals(Programs.LANGUAGES, m.languages, m.id)
+        assertEquals("Arroz branco", Programs.byId("program-rice-pt", "pt")?.title, "ids of older versions still work")
+        assertEquals("White rice", Programs.byId("program-rice", "it")?.title, "English where the programs lack the language")
     }
 
     @Test fun heatingProgramsAskForEnoughContent() {
-        for (r in Programs.all()) {
+        for (r in Programs.LANGUAGES.flatMap { Programs.all(it) }) {
             val heats = r.steps.any { it is Step.Machine && it.segments.any { s -> s.tempC > 0 } }
             if (!heats) continue
             val weigh = r.steps.filterIsInstance<Step.Weigh>().maxOfOrNull { it.grams }
@@ -36,7 +37,7 @@ class ProgramsTest {
 
     @Test fun everyProgramPhotoIsBundled() {
         val dir = java.io.File("../common/src/main/assets")
-        for (r in Programs.all()) {
+        for (r in Programs.LANGUAGES.flatMap { Programs.all(it) }) {
             val img = r.image ?: continue // drawn cover
             assertTrue(img.startsWith(Programs.ASSET), r.id)
             assertTrue(java.io.File(dir, img.removePrefix("asset:")).isFile, "missing ${img} for ${r.id}")
@@ -51,7 +52,7 @@ class ProgramsTest {
 
     @Test fun prewashIsAShortWarmSoakListedWithTheCleanings() {
         for (lang in listOf("en", "pt")) {
-            val r = Programs.cleanings(lang).single { it.id == "program-clean-prewash-$lang" }
+            val r = Programs.cleanings(lang).single { it.id == "program-clean-prewash" }
             assertTrue(Programs.isCleaning(r))
             assertEquals(500, r.steps.filterIsInstance<Step.Weigh>().single().grams)
             val soak = r.steps.filterIsInstance<Step.Machine>().single().segments.single()

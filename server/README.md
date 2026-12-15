@@ -199,13 +199,13 @@ Pick the add-on's model for the language you need (the smallest ones are weak ou
          -H "Content-Type: application/json" -d '{"url": "https://www.youtube.com/watch?v=<id>"}'
     curl -s -o /dev/null -w "%{http_code}\n" -X POST $SERVER/v1/recipes -d '{}'     # 401 without the token
 
-A full upload test is a JSON file with `{"key": "web-test", "recipes": [<pt recipe>, <en recipe>]}` (ids
-`web-test-pt` and `web-test-en`):
+A full upload test is a JSON file with `{"key": "web-test", "recipe": <mcc-recipe/2 recipe with id web-test and
+English among its languages>}`, e.g. a copy of `recipe-repo/recipes/sample-hummus.json` with its id changed:
 
     curl -s -X POST $SERVER/v1/recipes -H "Authorization: Bearer $TOKEN" \
          -H "Content-Type: application/json" --data @upload.json        # 201, then a second time: 409
 
-Remove a test recipe with a normal commit to your recipe repository (`git rm recipes/web-test-*.json`,
+Remove a test recipe with a normal commit to your recipe repository (`git rm recipes/web-test.json`,
 `python3 tools/build_index.py`, commit, push); the server has no delete endpoint.
 
 ## Keeping yt-dlp working

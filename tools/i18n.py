@@ -18,7 +18,8 @@ import sys
 DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'common', 'src', 'main', 'assets', 'i18n')
 MARK = '# TRANSLATE: '
 PLACEHOLDER = re.compile(r'\{(\w+)\}')
-META = ('language.name', 'language.locale', 'language.recipes')
+META = ('language.name', 'language.locale')
+OPTIONAL = ('language.recipes',)  # recipe language when it is not the UI language (docs/TRANSLATING.md)
 
 
 def unescape(v):
@@ -74,6 +75,8 @@ def write(code, own, meta):
             out.append(line.replace('app texts: English.', 'app texts: %s.' % meta['language.name']))
         elif e[0] in META:
             out.append('%s = %s' % (e[0], escape(meta[e[0]])))
+            if e[0] == 'language.locale':  # an optional recipe language stays right after the locale
+                out.extend('%s = %s' % (k, escape(meta[k])) for k in OPTIONAL if meta.get(k))
         elif e[0] in own:
             out.append('%s = %s' % (e[0], escape(own[e[0]])))
         else:
@@ -92,7 +95,7 @@ def status():
         same = [k for k in done if code != 'en' and texts[k] == en[k] and re.search('[A-Za-z]{4}', en[k])]
         print('%-3s %-12s %4d/%d translated%s' % (code, texts.get('language.name', '?'), len(done), len(keys),
                                                   ', %d still identical to English' % len(same) if same else ''))
-        for k in sorted(set(texts) - set(en)):
+        for k in sorted(set(texts) - set(en) - set(OPTIONAL)):
             print('    unknown key (not in en.properties): %s' % k); bad = True
         for k in done:
             if set(PLACEHOLDER.findall(texts[k])) != set(PLACEHOLDER.findall(en[k])):
@@ -108,7 +111,7 @@ def main(argv):
         return status()
     if len(argv) in (5, 6) and argv[1] == 'new':
         code, name, locale = argv[2:5]
-        recipes = argv[5] if len(argv) == 6 else 'en'
+        recipes = argv[5] if len(argv) == 6 else ''  # optional: recipes in another language than the UI's
         if not re.fullmatch(r'[a-z]{2,3}', code): sys.exit('the code is the ISO 639 language code: it, de, fr, es, nl...')
         if os.path.exists(os.path.join(DIR, code + '.properties')): sys.exit('%s.properties exists: use update' % code)
         write(code, {}, {'language.name': name, 'language.locale': locale, 'language.recipes': recipes})
@@ -116,7 +119,7 @@ def main(argv):
         return 0
     if len(argv) == 3 and argv[1] == 'update':
         texts, _ = read(argv[2])
-        write(argv[2], texts, {k: texts.get(k, '') for k in META})
+        write(argv[2], texts, {k: texts.get(k, '') for k in META + OPTIONAL})
         return status()
     print(__doc__)
     return 2

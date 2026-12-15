@@ -283,7 +283,10 @@ fun RecipeDetail(e: RecipeIndex.Entry, onBack: (() -> Unit)?, onCook: (String) -
     val S = P.s
     val st by LinkClient.state.collectAsState()
     val haptic = rememberHaptic()
-    val recipe by produceState<Result<Recipe>?>(null, e.id) { value = null; value = Recipes.load(e) }
+    // bumped when the recipe was translated here: read it again (now in the recipe language)
+    var version by remember(e.id) { mutableIntStateOf(0) }
+    var translating by remember(e.id) { mutableStateOf(false) }
+    val recipe by produceState<Result<Recipe>?>(null, e.id, version) { if (version == 0) value = null; value = Recipes.load(e) }
     val raw = recipe?.getOrNull()
     // how many people: what the machine cooks it for when it is open there, else the choice made here
     val base = raw?.let { Servings.base(it) }
@@ -353,6 +356,21 @@ fun RecipeDetail(e: RecipeIndex.Entry, onBack: (() -> Unit)?, onCook: (String) -
                 }
             }
             if (r != null) item { PlanAndNote(r) }
+            // not in the recipe language yet (shown in English or the language it has): the AI can translate its words
+            val want = L.s.recipeLanguage
+            if (raw != null && !raw.hasLanguage(want) && mcc.phone.Importer.aiConfigured) item {
+                FilledTonalButton(enabled = !translating, onClick = {
+                    haptic(false); translating = true
+                    ui.scope.launch {
+                        val res = Recipes.translate(e, raw)
+                        translating = false
+                        res.fold(onSuccess = { warn -> version++; ui.say(warn ?: L.s.translatedTo(want)) },
+                            onFailure = { ui.say(L.s.translateFailed(it.message ?: it.javaClass.simpleName)) })
+                    }
+                }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(), shape = smooth(16.dp)) {
+                    Text(if (translating) L.s.translating(want) else L.s.translateTo(want))
+                }
+            }
             if (r == null) item {
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                     recipe?.exceptionOrNull()?.let { Text(L.s.cannotOpen(it.message ?: ""), color = Mc.danger) } ?: SkeletonLines(6, Modifier.fillMaxWidth())

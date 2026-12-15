@@ -1,5 +1,6 @@
 package mcc.app
 
+import mcc.app.ui.visible
 import mcc.link.MachineEvent
 
 import android.app.Notification
@@ -373,8 +374,12 @@ class MachineService : Service() {
             if (busy) { Log.i(TAG, "remote load '$id' refused: busy"); lastEvent = "remote load refused (busy)"; return@Thread }
             val store = RecipeStore(this, { prefs.onlineRecipes }, { prefs.onlineMembers }, { prefs.moulinexRecipes }) { prefs.repoUrl }
             // not in the cached index: it may have just been published, so ask the server once
-            val entry = store.loadIndex(false).first?.recipes?.firstOrNull { it.id == id }
-                ?: store.loadIndex(true).first?.recipes?.firstOrNull { it.id == id }?.also { recipesRefreshed++ }
+            // by key: a phone may name the recipe in another language (older versions: "-pt" / "-en" ids)
+            fun find(idx: mcc.recipe.RecipeIndex?) = idx?.let { i ->
+                val key = mcc.app.recipeKey(id)
+                i.recipes.firstOrNull { it.id == id } ?: i.visible(mcc.app.i18n.L.s.recipeLanguage).firstOrNull { mcc.app.recipeKey(it.id) == key }
+            }
+            val entry = find(store.loadIndex(false).first) ?: find(store.loadIndex(true).first)?.also { recipesRefreshed++ }
             val r = entry?.let { runCatching { store.loadRecipe(it) }.getOrNull() }?.let { if (servings != null) Servings.scale(it, servings) else it }
             when {
                 r == null -> Log.w(TAG, "remote load: recipe '$id' not found")

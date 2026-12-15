@@ -78,7 +78,10 @@ object Soup {
         return recipe(o, r.language ?: "pt")
     }
 
-    fun recipe(o: Options, lang: String): Recipe {
+    /** The soup in [lang] (one recipe with its texts in every language of the programs, [Programs.LANGUAGES]). */
+    fun recipe(o: Options, lang: String): Recipe = MultiRecipe.of(Programs.LANGUAGES.map { build(o, it) }).inLanguage(lang)
+
+    private fun build(o: Options, lang: String): Recipe {
         fun t(en: String, pt: String) = if (lang == "pt") pt else en
         val p = plan(o)
         val weighed = o.vegGrams != null
@@ -129,7 +132,7 @@ object Soup {
         steps += Step.Instruction(t("Taste, adjust the salt and serve with a drizzle of olive oil.", "Prove, rectifique o sal e sirva com um fio de azeite."))
         val total = p.vegGrams + p.waterGrams + extras(o)
         return Recipe(
-            format = Recipe.FORMAT, id = "program-soup-$lang", title = t("Vegetable soup", "Sopa de legumes"), language = lang,
+            format = Recipe.FORMAT, id = "program-soup", title = t("Vegetable soup", "Sopa de legumes"), language = lang,
             image = Programs.ASSET + "reheat.jpg", // the bundled vegetable-soup photo (credits in THIRD-PARTY.md)
             servings = if (weighed) t("${p.portions} portions", "${p.portions} doses") else null,
             totalMinutes = (p.cookSeconds / 60) + (if (o.onionBase) 6 else 0) + (if (o.saute) SAUTE_SECONDS / 60 + 1 else 0) + 6,

@@ -404,6 +404,14 @@ class RecipesScreen(app: AppUi) : Screen(app) {
         }
         right.addView(plan)
         showPlan(plan, r)
+        // not in the recipe language yet (shown in English or the language it has): the AI can translate its words
+        val want = S.recipeLanguage
+        if (!r.hasLanguage(want) && mcc.app.AiClient(app.prefs.aiUrl, app.prefs.aiModel, app.prefs.aiKey).configured) {
+            right.addView(T.text(c, S.translateTo(want), 14.5f, T.TEAL, T.bold).apply {
+                setPadding(T.dp(2), T.dp(8), 0, 0); maxLines = 1
+                setOnClickListener { translate(e, r, this) }
+            })
+        }
         val scaledNote = T.text(c, S.scaledNote, 13f, T.AMBER, T.semibold).apply { setPadding(T.dp(12), 0, 0, 0); visibility = View.GONE; maxLines = 2 }
         val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, T.dp(8), 0, T.dp(8)) }
         val stepsList = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, T.dp(8), 0, T.dp(8)) }
@@ -505,6 +513,30 @@ class RecipesScreen(app: AppUi) : Screen(app) {
         Anim.stagger((0 until list.childCount).map { list.getChildAt(it) }.take(14), step = 25, dy = 8f)
     }
 
+    /**
+     * Translates the open recipe to the recipe language ([mcc.app.AiClient.translate]: only its words; amounts and machine
+     * settings stay as they are) and keeps it on this machine ([mcc.app.RecipeStore.saveTranslation]).
+     */
+    private fun translate(e: RecipeIndex.Entry, r: Recipe, label: TextView) {
+        if (aiStarted != 0L || !label.isEnabled) { app.notify(S.aiWorking); return }
+        val lang = S.recipeLanguage
+        val ai = mcc.app.AiClient(app.prefs.aiUrl, app.prefs.aiModel, app.prefs.aiKey)
+        label.text = S.translating(lang); label.isEnabled = false
+        Thread {
+            val res = runCatching { app.store.saveTranslation(e, r, ai.translate(r, lang)) }
+            view.post {
+                res.fold(onSuccess = { t ->
+                    app.notify(S.translatedTo(lang), Notice.OK)
+                    app.reloadIndex(false)
+                    if (detail.visibility == View.VISIBLE && detailRecipe?.id == r.id) showDetail(e, t)
+                }, onFailure = {
+                    label.text = S.translateTo(lang); label.isEnabled = true
+                    app.notify(S.translateFailed(it.message ?: it.javaClass.simpleName), Notice.ERROR)
+                })
+            }
+        }.start()
+    }
+
     private fun showPlan(v: TextView, r: Recipe) {
         val p = app.prefs.readyBy?.takeIf { mcc.app.recipeKey(it.recipeId) == mcc.app.recipeKey(r.id) && it.readyAt > System.currentTimeMillis() }
         v.text = p?.let { S.readyByLine(RecipeExtras.clock(it.startAt), RecipeExtras.clock(it.readyAt)) } ?: ""
@@ -538,17 +570,16 @@ class RecipesScreen(app: AppUi) : Screen(app) {
             val lang = S.recipeLanguage
             Thread {
                 val res = runCatching { ai.importRecipe(input, lang) }
-                // and the other language straight away, so it shows whichever language the machine is set to
-                val other = if (lang == "pt") "en" else "pt"
-                val translated = res.getOrNull()?.let { imp -> runCatching { ai.translate(imp.recipe, other) } }
+                // and the other languages straight away, all in one recipe, so it shows in whichever language the machine is set to
+                val translated = res.getOrNull()?.let { imp -> mcc.app.AiClient.importLanguages(lang).drop(1).map { runCatching { ai.translate(imp.recipe, it) } } }.orEmpty()
+                val allTranslated = translated.all { it.isSuccess }
                 view.post {
                     aiStarted = 0L; aiTick.run()
                     res.fold(onSuccess = { imp ->
-                        val saved = app.store.saveMine(imp.recipe)
-                        translated?.getOrNull()?.let { app.store.saveMine(it) }
+                        val saved = app.store.saveMine(listOf(imp.recipe) + translated.mapNotNull { it.getOrNull() })
                         app.reloadIndex(false)
                         app.notify(S.aiDone(saved.title) + (if (imp.changes.isEmpty()) "" else " · " + S.aiChanges(imp.changes.size)) +
-                            (if (translated?.isSuccess == true) "" else " · " + S.aiNoTranslation), if (translated?.isSuccess == true) Notice.OK else Notice.WARN)
+                            (if (allTranslated) "" else " · " + S.aiNoTranslation), if (allTranslated) Notice.OK else Notice.WARN)
                         showDetail(RecipeIndex.Entry(saved.id, saved.title, saved.language, saved.tags, saved.totalMinutes, null, "mine/${saved.id}.json"), saved)
                     }, onFailure = { app.notify(S.aiFailed(it.message ?: it.javaClass.simpleName), Notice.ERROR) })
                 }
@@ -572,18 +603,19 @@ class RecipesScreen(app: AppUi) : Screen(app) {
             aiStarted = android.os.SystemClock.elapsedRealtime(); aiTick.run()
             Thread {
                 val res = runCatching { ai.tweak(r, request, keepId = mine) }
-                val other = if (r.language == "en") "pt" else "en"
-                val translated = res.getOrNull()?.let { imp -> runCatching { ai.translate(imp.recipe, other) } }
+                // the languages the recipe had, and Portuguese and English, all in the improved copy
+                val others = res.getOrNull()?.let { imp -> (mcc.app.AiClient.importLanguages(imp.recipe.language ?: "en") + r.availableLanguages).distinct().drop(1) }.orEmpty()
+                val translated = res.getOrNull()?.let { imp -> others.map { runCatching { ai.translate(imp.recipe, it) } } }.orEmpty()
+                val allTranslated = translated.all { it.isSuccess }
                 view.post {
                     aiStarted = 0L; aiTick.run()
                     res.fold(onSuccess = { imp ->
-                        val saved = app.store.saveMine(imp.recipe)
-                        translated?.getOrNull()?.let { app.store.saveMine(it) }
+                        val saved = app.store.saveMine(listOf(imp.recipe) + translated.mapNotNull { it.getOrNull() })
                         if (app.prefs.favourites.has(r.id)) app.prefs.favourites.add(saved.id)
                         app.reloadIndex(false)
                         app.notify((if (mine) S.aiTweakMine + ": " + saved.title else S.aiTweakDone(saved.title)) +
                             (if (imp.changes.isEmpty()) "" else " · " + S.aiChanges(imp.changes.size)) +
-                            (if (translated?.isSuccess == true) "" else " · " + S.aiNoTranslation), if (translated?.isSuccess == true) Notice.OK else Notice.WARN)
+                            (if (allTranslated) "" else " · " + S.aiNoTranslation), if (allTranslated) Notice.OK else Notice.WARN)
                         showDetail(RecipeIndex.Entry(saved.id, saved.title, saved.language, saved.tags, saved.totalMinutes, saved.image ?: e.image, "mine/${saved.id}.json"), saved)
                     }, onFailure = { app.notify(S.aiFailed(it.message ?: it.javaClass.simpleName), Notice.ERROR) })
                 }

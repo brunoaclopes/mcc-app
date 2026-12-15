@@ -1,66 +1,76 @@
 {
  "format": "mcc-index/1",
- "generated": "2026-11-24T12:34:52+00:00",
+ "generated": "2026-12-15T12:15:14+00:00",
  "recipes": [
   {
-   "id": "sample-hummus-en",
+   "id": "sample-hummus",
    "key": "sample-hummus",
    "title": "Hummus",
    "language": "en",
+   "languages": [
+    "en",
+    "pt"
+   ],
+   "titles": {
+    "en": "Hummus",
+    "pt": "Húmus"
+   },
    "tags": [
     "Dips and spreads",
     "Vegetarian and vegan",
     "Sample"
    ],
+   "tagsByLanguage": {
+    "en": [
+     "Dips and spreads",
+     "Vegetarian and vegan",
+     "Sample"
+    ],
+    "pt": [
+     "Patês e pastas",
+     "Vegetariano e vegano",
+     "Exemplo"
+    ]
+   },
    "totalMinutes": 10,
    "image": null,
-   "file": "recipes/sample-hummus-en.json",
-   "sha256": "5361521fed87e77cb7f039c90839e1394794a01ad2c21f647498110cf37f334b"
+   "file": "recipes/sample-hummus.json",
+   "sha256": "7e84bc8ce36db8afe490bf11d4b0fcf23fceac778e034b234cc92af9dee4059d"
   },
   {
-   "id": "sample-vegetable-soup-en",
+   "id": "sample-vegetable-soup",
    "key": "sample-vegetable-soup",
    "title": "Simple vegetable soup",
    "language": "en",
+   "languages": [
+    "en",
+    "pt"
+   ],
+   "titles": {
+    "en": "Simple vegetable soup",
+    "pt": "Sopa de legumes simples"
+   },
    "tags": [
     "Soups",
     "Vegetarian and vegan",
     "Sample"
    ],
+   "tagsByLanguage": {
+    "en": [
+     "Soups",
+     "Vegetarian and vegan",
+     "Sample"
+    ],
+    "pt": [
+     "Sopas",
+     "Vegetariano e vegano",
+     "Exemplo"
+    ]
+   },
    "totalMinutes": 45,
    "image": null,
-   "file": "recipes/sample-vegetable-soup-en.json",
-   "sha256": "f5f3ed4c08861444d7230d754d7827090aa0d8b1400fc925d05c24748f3aa458"
-  },
-  {
-   "id": "sample-hummus-pt",
-   "key": "sample-hummus",
-   "title": "Húmus",
-   "language": "pt",
-   "tags": [
-    "Patês e pastas",
-    "Vegetariano e vegano",
-    "Exemplo"
-   ],
-   "totalMinutes": 10,
-   "image": null,
-   "file": "recipes/sample-hummus-pt.json",
-   "sha256": "50be1d1ca35bd8ff2241b2a5c549d30988c2cba93ea00967ae0c78fdd3deaf34"
-  },
-  {
-   "id": "sample-vegetable-soup-pt",
-   "key": "sample-vegetable-soup",
-   "title": "Sopa de legumes simples",
-   "language": "pt",
-   "tags": [
-    "Sopas",
-    "Vegetariano e vegano",
-    "Exemplo"
-   ],
-   "totalMinutes": 45,
-   "image": null,
-   "file": "recipes/sample-vegetable-soup-pt.json",
-   "sha256": "a7b839ec36fa60c2ad0d1d208fbb311ddffff476022ba90da9005e5e12519e22"
+   "file": "recipes/sample-vegetable-soup.json",
+   "sha256": "367c046fb9061705051bc111ce51e421ea5ffb5a4dc4d410ab97ac58e9446451"
   }
  ]
 }

@@ -63,7 +63,7 @@ class AiClient(private val address: String, private val model: String, private v
             else -> input to null
         }
         val from = if (isUrl) input else link?.takeIf { it.startsWith("http") }
-        val user = "Recipe language: ${if (lang == "pt") "European Portuguese (pt-PT)" else "English"}.\n" +
+        val user = "Recipe language: ${languageName(lang)}.\n" +
             (if (from != null) "Source URL: $from\n" else "") + "\n" + source.take(MAX_INPUT)
         val messages = mutableListOf(msg("system", SYSTEM), msg("user", user))
         var last: String? = null
@@ -85,8 +85,8 @@ class AiClient(private val address: String, private val model: String, private v
             .replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "recipe" }
         mapOf(
             "format" to JsonPrimitive(Recipe.FORMAT),
-            // -pt / -en: the translated copy gets the same id with the other ending, so the list shows one of them
-            "id" to JsonPrimitive("my-$slug-${System.currentTimeMillis() / 1000 % 100000}-$lang"),
+            // no language ending: the translations go into the same recipe (mcc-recipe/2)
+            "id" to JsonPrimitive("my-$slug-${System.currentTimeMillis() / 1000 % 100000}"),
             "language" to JsonPrimitive(lang),
             "image" to JsonPrimitive(photo), // the page's own photo (cached on first view), or none
             "source" to buildJsonObject {
@@ -101,7 +101,7 @@ class AiClient(private val address: String, private val model: String, private v
         if (start < 0 || end <= start) throw IllegalArgumentException("no JSON object in the reply")
         val obj = json.parseToJsonElement(reply.substring(start, end + 1)).jsonObject
         obj["error"]?.let { throw AiException(it.jsonPrimitive.content) }
-        val r = Recipe.parse(JsonObject(obj + fields(obj)).toString())
+        val r = Recipe.parse(JsonObject(obj - "languages" + fields(obj)).toString())
         val fit = RecipeFit.fit(r, RecipeFit.SPECIAL)
         return Import(fit.recipe, fit.changes)
     }
@@ -142,7 +142,7 @@ class AiClient(private val address: String, private val model: String, private v
         val lang = r.language ?: "pt"
         val original = Recipe.json.encodeToJsonElement(Recipe.serializer(), r).jsonObject
         val key = r.id.replace(Regex("-(pt|en)$"), "")
-        val user = "Recipe language: ${if (lang == "pt") "European Portuguese (pt-PT)" else "English"}.\n" +
+        val user = "Recipe language: ${languageName(lang)}.\n" +
             "Here is a guided recipe for this machine, as JSON:\n$original\n\n" +
             "Improve it as follows, keep everything else as it is, keep it in the same language and follow the machine limits:\n" +
             request.take(2000) + "\nReply with the complete JSON object only."
@@ -150,7 +150,7 @@ class AiClient(private val address: String, private val model: String, private v
             val base = key.removePrefix("my-").replace(Regex("-t\\d+$"), "").take(40)
             mapOf(
                 "format" to JsonPrimitive(Recipe.FORMAT),
-                "id" to JsonPrimitive(if (keepId) r.id else "my-$base-t${System.currentTimeMillis() / 1000 % 100000}-$lang"),
+                "id" to JsonPrimitive(if (keepId) r.id else "my-$base-t${System.currentTimeMillis() / 1000 % 100000}"),
                 "language" to JsonPrimitive(lang),
                 "image" to (original["image"] ?: JsonPrimitive(null as String?)),
                 "source" to if (keepId) (original["source"] ?: buildJsonObject { put("kind", "ai-import") }) else buildJsonObject {
@@ -250,24 +250,17 @@ class AiClient(private val address: String, private val model: String, private v
         }.filter { it.isNotEmpty() }.joinToString(" ").take(MAX_INPUT)
 
     /**
-     * The same recipe in [to] ("pt" or "en"). Only the words go to the AI; steps, grams, times and temperatures are
-     * copied from [r], so a translation can never change what the machine does.
+     * The same recipe in [to] (any language code: "pt", "en", "it"…). Only the words go to the AI; steps, grams, times
+     * and temperatures are copied from [r], so a translation can never change what the machine does. The reply must
+     * have the same shape (as many groups, items, steps, tags and notes) and the same numbers in every text, else it is
+     * asked once more, then refused.
      */
     fun translate(r: Recipe, to: String): Recipe {
-        val texts = buildJsonObject {
-            put("title", r.title); r.servings?.let { put("servings", it) }
-            put("tags", JsonArray(r.tags.map { JsonPrimitive(it) }))
-            put("ingredients", JsonArray(r.ingredients.map { g -> buildJsonObject {
-                g.group?.let { put("group", it) }; put("items", JsonArray(g.items.map { JsonPrimitive(it.text) }))
-            } }))
-            put("steps", JsonArray(r.steps.map { JsonPrimitive(it.text) }))
-            put("notes", JsonArray(r.notes.map { JsonPrimitive(it) }))
-        }
-        val target = if (to == "pt") "European Portuguese (pt-PT, as used in Portugal: \"frigorífico\", \"natas\", \"c. de sopa\")" else "British English"
+        val texts = texts(r)
         val messages = mutableListOf(
             msg("system", "You translate recipes. Reply with one JSON object of exactly the same shape and the same number of " +
-                "items in every list, every string translated to $target. Keep numbers and units as they are. Translate tags as a " +
-                "cookbook would. Empty strings stay empty."),
+                "items in every list, every string translated to ${languageName(to)}. Keep every number and unit as it is. " +
+                "Translate tags as a cookbook would. Empty strings stay empty."),
             msg("user", texts.toString()),
         )
         var last: String? = null
@@ -281,33 +274,8 @@ class AiClient(private val address: String, private val model: String, private v
         throw AiException("the translation was not valid: $last")
     }
 
-    private fun applyTexts(r: Recipe, reply: String, to: String): Recipe {
-        val o = json.parseToJsonElement(reply.substring(reply.indexOf('{'), reply.lastIndexOf('}') + 1)).jsonObject
-        fun str(k: String) = o[k]?.jsonPrimitive?.content
-        fun list(e: kotlinx.serialization.json.JsonElement?) = (e as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()
-        val groups = (o["ingredients"] as? JsonArray).orEmpty()
-        val steps = list(o["steps"]); val notes = list(o["notes"])
-        require(groups.size == r.ingredients.size) { "ingredients must have ${r.ingredients.size} groups" }
-        require(steps.size == r.steps.size) { "steps must have ${r.steps.size} items" }
-        require(notes.size == r.notes.size) { "notes must have ${r.notes.size} items" }
-        val ingredients = r.ingredients.mapIndexed { i, g ->
-            val t = groups[i].jsonObject; val items = list(t["items"])
-            require(items.size == g.items.size) { "ingredient group ${i + 1} must have ${g.items.size} items" }
-            g.copy(group = g.group?.let { t["group"]?.jsonPrimitive?.content ?: it }, items = items.map { mcc.recipe.Ingredient(it) })
-        }
-        val out = r.copy(
-            id = r.id.replace(Regex("-(pt|en)$"), "") + "-$to", language = to,
-            title = str("title")?.takeIf { it.isNotBlank() } ?: r.title, servings = r.servings?.let { str("servings") ?: it },
-            tags = list(o["tags"]).ifEmpty { r.tags }, ingredients = ingredients, notes = notes,
-            steps = r.steps.mapIndexed { i, s -> when (s) {
-                is mcc.recipe.Step.Instruction -> s.copy(text = steps[i])
-                is mcc.recipe.Step.Weigh -> s.copy(text = steps[i])
-                is mcc.recipe.Step.Machine -> s.copy(text = steps[i])
-            } },
-        )
-        require(out.validate().isEmpty()) { out.validate().joinToString("; ") }
-        return out
-    }
+    private fun applyTexts(r: Recipe, reply: String, to: String): Recipe = applyTranslation(r, reply, to)
+
 
     private fun msg(role: String, content: String) = buildJsonObject { put("role", role); put("content", content) }
 
@@ -377,6 +345,89 @@ class AiClient(private val address: String, private val model: String, private v
     companion object {
         /** Source kind of a recipe improved with [tweak]; its ref is the key of the recipe it replaces. */
         const val TWEAK = "ai-tweak"
+
+        /**
+         * The languages an AI import or improvement is written in: the recipe language first (what the AI writes), then
+         * translated to Portuguese and English as before, all of them in one mcc-recipe/2 file.
+         */
+        fun importLanguages(lang: String): List<String> = (listOf(lang) + listOf("pt", "en")).distinct()
+
+        /** The language as the AI is told it: "European Portuguese (pt-PT…)", "British English", "Italian"… */
+        fun languageName(code: String): String = when (code) {
+            "pt" -> "European Portuguese (pt-PT, as used in Portugal: \"frigorífico\", \"natas\", \"c. de sopa\")"
+            "en" -> "British English"
+            else -> java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { code }
+        }
+
+        /**
+         * The words of a recipe, without anything the machine does: what [translate] sends to the AI, and what the upload
+         * service takes as a translation (docs/RECIPE-UPLOAD.md):
+         * `{"title", "servings"?, "tags": [], "ingredients": [{"group"?, "items": []}], "steps": [], "notes": []}`.
+         */
+        fun texts(r: Recipe): JsonObject = buildJsonObject {
+            put("title", r.title); r.servings?.let { put("servings", it) }
+            put("tags", JsonArray(r.tags.map { JsonPrimitive(it) }))
+            put("ingredients", JsonArray(r.ingredients.map { g -> buildJsonObject {
+                g.group?.let { put("group", it) }; put("items", JsonArray(g.items.map { JsonPrimitive(it.text) }))
+            } }))
+            put("steps", JsonArray(r.steps.map { JsonPrimitive(it.text) }))
+            put("notes", JsonArray(r.notes.map { JsonPrimitive(it) }))
+        }
+
+        private val NUMBER = Regex("\\d+(?:[.,]\\d+)?|[½¼¾⅓⅔]")
+
+        /** The numbers in a text, as a sorted list ("1,5" and "1.5" count the same): a translation must keep them all. */
+        fun numbers(s: String): List<String> = NUMBER.findAll(s).map { it.value.replace(',', '.') }.sorted().toList()
+
+        /**
+         * [r] with the texts of the AI's [reply] ([translate]): same number of groups, items, steps, tags and notes, the
+         * same numbers in every text, empty texts kept empty; amounts and machine settings are [r]'s own. Throws
+         * [IllegalArgumentException] saying what is wrong, for the AI to correct.
+         */
+        internal fun applyTranslation(r: Recipe, reply: String, to: String): Recipe {
+            val start = reply.indexOf('{'); val end = reply.lastIndexOf('}')
+            require(start >= 0 && end > start) { "no JSON object in the reply" }
+            val o = Json { isLenient = true }.parseToJsonElement(reply.substring(start, end + 1)).jsonObject
+            fun str(k: String) = o[k]?.jsonPrimitive?.content
+            fun list(e: kotlinx.serialization.json.JsonElement?) = (e as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty()
+            /** The translated text for [source]: empty stays empty, and every number stays. */
+            fun text(source: String, t: String?, where: String): String {
+                if (source.isBlank()) return source
+                require(!t.isNullOrBlank()) { "$where is empty" }
+                require(numbers(source) == numbers(t)) { "$where must keep the numbers ${numbers(source)} (has ${numbers(t)})" }
+                return t
+            }
+            val groups = (o["ingredients"] as? JsonArray).orEmpty()
+            val steps = list(o["steps"]); val notes = list(o["notes"]); val tags = list(o["tags"])
+            require(groups.size == r.ingredients.size) { "ingredients must have ${r.ingredients.size} groups" }
+            require(steps.size == r.steps.size) { "steps must have ${r.steps.size} items" }
+            require(notes.size == r.notes.size) { "notes must have ${r.notes.size} items" }
+            require(tags.size == r.tags.size) { "tags must have ${r.tags.size} items" }
+            val ingredients = r.ingredients.mapIndexed { i, g ->
+                val t = groups[i].jsonObject; val items = list(t["items"])
+                require(items.size == g.items.size) { "ingredient group ${i + 1} must have ${g.items.size} items" }
+                g.copy(group = g.group?.let { t["group"]?.jsonPrimitive?.content?.takeIf { s -> s.isNotBlank() } ?: it },
+                    items = g.items.mapIndexed { j, item -> mcc.recipe.Ingredient(text(item.text, items[j], "ingredient ${i + 1}.${j + 1}")) })
+            }
+            val out = r.copy(
+                language = to, languages = emptyList(),
+                title = str("title")?.takeIf { it.isNotBlank() } ?: r.title,
+                servings = r.servings?.let { text(it, str("servings") ?: it, "servings") },
+                tags = tags.mapIndexed { i, t -> t.ifBlank { r.tags[i] } }, ingredients = ingredients,
+                notes = r.notes.mapIndexed { i, n -> text(n, notes[i], "note ${i + 1}") },
+                steps = r.steps.mapIndexed { i, s ->
+                    val t = text(s.text, steps[i], "step ${i + 1}")
+                    when (s) {
+                        is mcc.recipe.Step.Instruction -> s.copy(text = t)
+                        is mcc.recipe.Step.Weigh -> s.copy(text = t)
+                        is mcc.recipe.Step.Machine -> s.copy(text = t)
+                    }
+                },
+            )
+            require(out.validate().isEmpty()) { out.validate().joinToString("; ") }
+            require(mcc.recipe.MultiRecipe.sameStructure(r, out)) { "the translation changed the recipe" }
+            return out
+        }
 
         /** Transcripts are noisy; the AI must not take song lyrics or caption fragments for a recipe. */
         private const val TRANSCRIPT_NOTE = "Transcripts are noisy: automatic captions break sentences into short lines and mishear words " +

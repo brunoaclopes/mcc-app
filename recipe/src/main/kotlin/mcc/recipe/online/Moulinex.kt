@@ -42,15 +42,21 @@ object Moulinex {
     const val FILE_PREFIX = "moulinex:"
     const val ID_PREFIX = "mlx-"
     /**
-     * The catalogue the apps list: moulinex.pt has about 1400 Companion recipes with machine settings; moulinex.co.uk
-     * only a few dozen old ones without (plain text), which [parseList] skips. English stays possible for later.
+     * The Portuguese catalogue: moulinex.pt has about 1400 Companion recipes with machine settings; moulinex.co.uk
+     * only a few dozen old ones without (plain text), which [parseList] skips. So English uses this one too.
      */
     const val LANG = "pt"
 
+    /**
+     * The catalogues to try for the UI language [lang], in order, until one has recipes: that language's own market
+     * (moulinex.it is `market=GS_IT&lang=it`), then English. English itself, and Portuguese, use [LANG].
+     */
+    fun catalogues(lang: String): List<String> = if (lang == "en" || lang == LANG) listOf(LANG) else listOf(lang, "en")
+
     fun headers() = mapOf("ApiKey" to KEY, "Content-Type" to "application/json")
-    /** Portuguese from moulinex.pt (about 1400 Companion recipes); English from moulinex.co.uk (a few dozen). */
-    fun market(lang: String) = if (lang == "en") "GS_GB" else "GS_PT"
-    fun apiLang(lang: String) = if (lang == "en") "en" else "pt"
+    /** Portuguese from moulinex.pt (about 1400 Companion recipes); English from moulinex.co.uk (a few dozen); GS_IT… */
+    fun market(lang: String) = when (lang) { "en" -> "GS_GB"; "pt" -> "GS_PT"; else -> "GS_" + lang.uppercase(java.util.Locale.ROOT) }
+    fun apiLang(lang: String) = lang
 
     fun searchUrl(page: Int, lang: String) =
         "$API/v4/search/recipes?groupBy=topRecipe&q=&page=$page&size=$PAGE_SIZE&market=${market(lang)}&lang=${apiLang(lang)}"
@@ -64,7 +70,10 @@ object Moulinex {
     }.toString()
 
     fun detailUrl(id: String) = "$API/v3/recipes/PRO/$id?format=mobile"
-    fun webUrl(lang: String, seo: String?) = seo?.let { (if (lang == "en") "https://www.moulinex.co.uk/recipes/detail" else "https://www.moulinex.pt/receitas/detail") + it }
+    fun webUrl(lang: String, seo: String?): String? {
+        val site = when (lang) { "en" -> "https://www.moulinex.co.uk/recipes/detail"; "pt" -> "https://www.moulinex.pt/receitas/detail"; else -> null }
+        return if (site != null && seo != null) site + seo else null
+    }
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -110,7 +119,7 @@ object Moulinex {
         "BREAD_BRIOCHE" to ("Bread" to "Pão"), "BREAKFAST" to ("Breakfast" to "Pequeno-almoço"), "CAKE" to ("Cake" to "Bolo"),
         "BASIC_PREPARATION" to ("Basics" to "Bases"), "MILKSHAKE" to ("Milkshake" to "Batido"),
     )
-    private fun course(key: String, lang: String) = courses[key]?.let { if (lang == "en") it.first else it.second }
+    private fun course(key: String, lang: String) = courses[key]?.let { if (lang == "pt") it.second else it.first }
 
     // ---- conversion ----
 
@@ -126,7 +135,7 @@ object Moulinex {
     /** Companion speed 1-12 on the blade, as this machine's 1-10 (by what it does: chop, blend, mix). */
     fun bladeSpeed(v: Int) = intArrayOf(0, 1, 1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10)[v.coerceIn(0, 12)]
 
-    private fun t(lang: String, en: String, pt: String) = if (lang == "en") en else pt
+    private fun t(lang: String, en: String, pt: String) = if (lang == "pt") pt else en
 
     fun convert(text: String, lang: String): Recipe {
         val d = json.parseToJsonElement(text)
@@ -331,7 +340,7 @@ object Moulinex {
 
     private fun foreign(name: String, sec: Int, temp: Int, lang: String): String {
         val parts = listOfNotNull(sec.takeIf { it > 0 }?.let { minutes(it) }, temp.takeIf { it > 0 }?.let { "$it °C" })
-        val settings = if (parts.isEmpty()) "" else ": " + parts.joinToString(if (lang == "en") " at " else " a ")
+        val settings = if (parts.isEmpty()) "" else ": " + parts.joinToString(if (lang == "pt") " a " else " at ")
         return t(lang, "Moulinex Companion program \"$name\"$settings. This machine has no such program: do this step by hand.",
             "Programa \"$name\" da Moulinex Companion$settings. Esta máquina não tem este programa: faça este passo à mão.")
     }
@@ -384,7 +393,7 @@ object Moulinex {
     fun cleanText(raw: String?, lang: String): String {
         var s = McOnline.clean(raw).replace("\r", "").replace('\u00A0', ' ').trim()
         if (s.isEmpty()) return s
-        val en = lang == "en"
+        val en = lang != "pt"
         s = (if (en) paddleEn else paddlePt).replace(s, "")
         // accessory swaps: to the whisk = put in the mixer attachment, from it = take it out, blade to blade = nothing
         s = (if (en) swapEn else swapPt).replace(s) { m ->

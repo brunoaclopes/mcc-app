@@ -18,9 +18,11 @@ class Strings(private val tx: Texts) {
     val locale: java.util.Locale get() = tx.locale
     /** The language's own name, for the pickers. */
     val languageName = tx["language.name"]
-    /** Language of the recipes shown with this interface ("en" or "pt": the recipe sources have only those). */
-    val recipeLanguage = tx["language.recipes"]
-
+    /**
+     * Language the recipes are shown in: the UI language, unless the file sets `language.recipes`. Every recipe shows;
+     * one without this language shows in English (or any language it has), with a Translate button when the AI is set up.
+     */
+    val recipeLanguage = tx.own("language.recipes") ?: tx.code
     // navigation / chrome
     val navHome = tx["navHome"]; val navManual = tx["navManual"]; val navRecipes = tx["navRecipes"]
     val navCook = tx["navCook"]; val navSettings = tx["navSettings"]
@@ -73,7 +75,16 @@ class Strings(private val tx: Texts) {
     val aiHelp = tx["aiHelp"]; val aiTest = tx["aiTest"]; fun aiOk(models: Int) = tx.f("aiOk", "models" to models); val aiSaved = tx["aiSaved"]
     val aiImport = tx["aiImport"]; val aiImportBody = tx["aiImportBody"]; val aiImportHint = tx["aiImportHint"]; val aiImportGo = tx["aiImportGo"]
     val aiWorking = tx["aiWorking"]; fun aiDone(title: String) = tx.f("aiDone", "title" to title); fun aiFailed(why: String) = tx.f("aiFailed", "why" to why)
-    val aiNotSet = tx["aiNotSet"]; val aiNoTranslation = tx["aiNoTranslation"]; fun aiChanges(n: Int) = tx.plural("aiChanges", n); val deleteRecipe = tx["deleteRecipe"]; val deleteRecipeBody = tx["deleteRecipeBody"]
+    /** A language's name in this language ("Italian", "italiano"), from its code. */
+    fun languageNamed(code: String): String =
+        java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale).replaceFirstChar { it.titlecase(locale) }.ifBlank { code }
+    // the Translate button of a recipe that lacks the recipe language
+    fun translateTo(code: String) = tx.f("translateTo", "language" to languageNamed(code))
+    fun translating(code: String) = tx.f("translating", "language" to languageNamed(code))
+    fun translatedTo(code: String) = tx.f("translatedTo", "language" to languageNamed(code))
+    fun translateFailed(why: String) = tx.f("translateFailed", "why" to why)
+    fun translationNotShared(why: String) = tx.f("translationNotShared", "why" to why)
+    val aiNotSet = tx["aiNotSet"];val aiNoTranslation = tx["aiNoTranslation"]; fun aiChanges(n: Int) = tx.plural("aiChanges", n); val deleteRecipe = tx["deleteRecipe"]; val deleteRecipeBody = tx["deleteRecipeBody"]
     val remote = tx["remote"]; val remoteOffHint = tx["remoteOffHint"]; val remoteNoStep = tx["remoteNoStep"]; val remoteTitle = tx["remoteTitle"]
     fun remoteBody(what: String, minutes: Int) = tx.f("remoteBody", "what" to what, "minutes" to minutes); val remoteAllow = tx["remoteAllow"]; fun remoteLeft(min: Int) = tx.f("remoteLeft", "min" to min)
     val remoteCancelled = tx["remoteCancelled"]; val remoteSetting = tx["remoteSetting"]; val remoteSettingHelp = tx["remoteSettingHelp"]; val remoteWindow = tx["remoteWindow"]

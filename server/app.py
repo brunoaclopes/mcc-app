@@ -2,10 +2,11 @@
 """mcc-app server: recipe uploads from the apps, and video transcripts for the AI recipe import.
 
   GET  /  and  /health   no auth, for Docker and uptime monitors
-  POST /v1/recipes       add a recipe (pt + en) to the recipe repository   (docs/RECIPE-UPLOAD.md)
+  POST /v1/recipes       add a recipe (mcc-recipe/2, every language) to the recipe repository   (docs/RECIPE-UPLOAD.md)
+  POST /v1/recipes/<key>/translations   add a language to a recipe of the repository          (docs/RECIPE-UPLOAD.md)
   POST /v1/transcript    what is said in a cooking video                   (server/README.md; MCC_TRANSCRIPTS=0 turns it off)
 
-Both POSTs need "Authorization: Bearer <MCC_TOKEN>". Settings: README.md and .env.example.
+Every POST needs "Authorization: Bearer <MCC_TOKEN>". Settings: README.md and .env.example.
 """
 from __future__ import annotations
 
@@ -72,7 +73,8 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self.reply(400, {"error": "bad Content-Length"})
         route = self.route()
-        if route not in ("/v1/recipes", "/v1/transcript"):
+        translation = re.fullmatch(r"/v1/recipes/([^/]+)/translations", route)
+        if route not in ("/v1/recipes", "/v1/transcript") and not translation:
             self.drain(length)
             return self.reply(404, {"error": "not found"})
         m = re.fullmatch(r"Bearer\s+(\S+)", self.headers.get("Authorization") or "", re.I)
@@ -89,7 +91,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(422, {"error": "the body is not valid JSON"})
         if route == "/v1/transcript" and not self.settings.transcripts:
             return self.reply(501, {"error": "video transcripts are turned off on this server"})
-        if route == "/v1/recipes":
+        if translation:
+            key = translation.group(1)
+            note = f"{key} {body.get('lang', '-') if isinstance(body, dict) else '-'}"
+            work = lambda: (200, self.uploader.add_translation(key, body))  # noqa: E731
+        elif route == "/v1/recipes":
             note = body.get("key", "-") if isinstance(body, dict) else "-"
             # optional: the same key on a retry returns the first upload's answer instead of adding a copy
             upload_key = (self.headers.get("Idempotency-Key") or "").strip() or None

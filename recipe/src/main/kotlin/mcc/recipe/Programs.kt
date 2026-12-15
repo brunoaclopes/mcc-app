@@ -13,25 +13,35 @@ object Programs {
     /** Programs without a bundled photo yet: they get a drawn cover. */
     private val DRAWN = setOf("clean-prewash")
 
-    fun all(): List<Recipe> = listOf("en", "pt").flatMap { lang -> defs.map { it(Txt(lang)) } }
+    /** The languages the programs are written in (each one a single recipe with its texts in all of them). */
+    val LANGUAGES = listOf("en", "pt")
+
+    /** Every program, with its texts in every language ([LANGUAGES]). */
+    val multi: List<MultiRecipe> by lazy { defs.map { d -> MultiRecipe.of(LANGUAGES.map { d(Txt(it)) }) } }
+
+    /** Every program in [lang] (English when the programs are not written in it). */
+    fun all(lang: String = "en"): List<Recipe> = multi.map { it.inLanguage(lang) }
 
     /** Cooking programs (shown with the recipes); cleaning is machine care and has its own button. */
-    fun cooking(): List<Recipe> = all().filter { !isCleaning(it) }
+    fun cooking(lang: String = "en"): List<Recipe> = all(lang).filter { !isCleaning(it) }
 
     /** The everyday cleaning (Home's Clean button). */
-    fun cleaning(lang: String): Recipe = all().first { it.id == "program-clean-$lang" }
+    fun cleaning(lang: String): Recipe = all(lang).first { it.id == "program-clean" }
 
     /** Everyday and intensive cleaning, for the Programs screen. */
-    fun cleanings(lang: String): List<Recipe> = all().filter { isCleaning(it) && it.language == lang }
+    fun cleanings(lang: String): List<Recipe> = all(lang).filter { isCleaning(it) }
 
-    fun isCleaning(r: Recipe) = r.id.startsWith("program-clean-")
+    /** A program by id; also the ids of older versions, which ended in -en / -pt. */
+    fun byId(id: String, lang: String): Recipe? = multi.firstOrNull { it.id == MultiRecipe.baseId(id) }?.inLanguage(lang)
+
+    fun isCleaning(r: Recipe) = r.id.startsWith("program-clean")
 
     private class Txt(val lang: String) {
         fun t(en: String, pt: String) = if (lang == "pt") pt else en
     }
 
     private fun recipe(x: Txt, id: String, title: String, minutes: Int, ingredients: List<String>, vararg steps: Step, notes: List<String> = emptyList()) = Recipe(
-        format = Recipe.FORMAT, id = "program-$id-${x.lang}", title = title, language = x.lang, totalMinutes = minutes,
+        format = Recipe.FORMAT, id = "program-$id", title = title, language = x.lang, totalMinutes = minutes,
         image = if (id in DRAWN) null else "$ASSET$id.jpg",
         tags = listOf(x.t(TAG_EN, TAG_PT)), source = Source(kind = "program"),
         ingredients = listOf(IngredientGroup(items = ingredients.map { Ingredient(it) })), steps = steps.toList(), notes = notes,

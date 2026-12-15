@@ -30,12 +30,13 @@ class LanguageFilesTest {
                 if (code in COMPLETE) problems += "$code.properties is missing ${missing.sorted()}"
                 else println("$code.properties: ${missing.size} texts not translated yet (shown in English): ${missing.sorted()}")
             }
-            (t.keys - en.keys).takeIf { it.isNotEmpty() }?.let { problems += "$code.properties has keys English doesn't: ${it.sorted()}" }
+            (t.keys - en.keys - OPTIONAL).takeIf { it.isNotEmpty() }?.let { problems += "$code.properties has keys English doesn't: ${it.sorted()}" }
             for (k in t.keys intersect en.keys) {
                 val want = Texts.placeholders(en[k]); val got = Texts.placeholders(t[k])
                 if (want != got) problems += "$code.properties $k: placeholders $got, English has $want"
             }
-            if (t["language.recipes"] !in RECIPE_LANGUAGES) problems += "$code.properties: language.recipes must be one of $RECIPE_LANGUAGES"
+            t.own("language.recipes")?.let { if (!it.matches(Regex("[a-z]{2,3}"))) problems += "$code.properties: language.recipes must be a language code (en, pt, it...)" }
+            if (L.strings(code).recipeLanguage != (t.own("language.recipes") ?: code)) problems += "$code: the recipe language is the UI language unless language.recipes says otherwise"
             if (t.locale.language != code) problems += "$code.properties: language.locale ${t["language.locale"]} is not a $code locale"
             if (t["language.name"].isBlank()) problems += "$code.properties: language.name is empty"
         }
@@ -69,6 +70,7 @@ class LanguageFilesTest {
     companion object {
         /** Maintained with the code: a new text needs its translation in these before it merges. */
         val COMPLETE = setOf("en", "pt")
-        val RECIPE_LANGUAGES = setOf("en", "pt")
+        /** Optional keys English doesn't have: language.recipes (recipes in another language than the UI's). */
+        val OPTIONAL = setOf("language.recipes")
     }
 }

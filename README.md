@@ -116,7 +116,7 @@ The full walk-through is in [docs/SETUP.md](docs/SETUP.md). Using an AI agent? P
 | Path | What's inside |
 |---|---|
 | [`machine/`](machine) | Pure Kotlin machine layer: serial frame encoder/decoder, temperature table, `MachineController` with every safety limit. Tests replay real captures. |
-| [`recipe/`](recipe) | Pure Kotlin recipe layer: the `mcc-recipe/1` model, expansion of machine steps, and the step-by-step `RecipeRunner`. |
+| [`recipe/`](recipe) | Pure Kotlin recipe layer: the `mcc-recipe/1` and multilingual `mcc-recipe/2` model, expansion of machine steps, and the step-by-step `RecipeRunner`. |
 | [`link/`](link) | Pure Kotlin MQTT contract (state, events, commands) shared by the machine app and the phone app. |
 | [`common/`](common) | Android library shared by both apps: design tokens, icons, widgets, translations, recipe store, fonts and program photos. |
 | [`app/`](app) | The machine (tablet) app: serial service, UI, LED, jog knob, MQTT bridge. |

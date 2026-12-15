@@ -16,6 +16,8 @@ object Recipes {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
     private val opened = HashMap<String, Recipe>()
+    /** A recipe file may hold several languages: what was opened is kept per recipe language. */
+    private fun openedKey(e: RecipeIndex.Entry) = e.id + "|" + mcc.app.i18n.L.s.recipeLanguage
     /** How many people each recipe was last set to on this phone (while the app runs); cook along uses it too. */
     val people = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
@@ -81,13 +83,36 @@ object Recipes {
     }
 
     // the machine's cleaning program makes no sense to browse on the phone
-    private fun visible(idx: RecipeIndex?) = idx?.recipes.orEmpty().filterNot { it.id.startsWith("program-clean-") }
+    private fun visible(idx: RecipeIndex?) = idx?.recipes.orEmpty().filterNot { it.id.startsWith("program-clean") }
 
-    suspend fun load(e: RecipeIndex.Entry): Result<Recipe> = opened[e.id]?.let { Result.success(it) } ?: withContext(Dispatchers.IO) {
-        runCatching { PhoneApp.app.store.loadRecipe(e) }.onSuccess { opened[e.id] = it }
+    suspend fun load(e: RecipeIndex.Entry): Result<Recipe> = opened[openedKey(e)]?.let { Result.success(it) } ?: withContext(Dispatchers.IO) {
+        runCatching { PhoneApp.app.store.loadRecipe(e) }.onSuccess { opened[openedKey(e)] = it }
     }
 
-    suspend fun byId(id: String): Recipe? = _state.value.index.firstOrNull { it.id == id }?.let { load(it).getOrNull() }
+    /**
+     * Translates [r] (opened from [e]) to the recipe language with the AI: only its words, checked against the original
+     * ([mcc.app.AiClient.translate]). Kept on this phone, and stored in the recipe's file on the recipe server when the
+     * upload service is set up and the recipe comes from the repository as a mcc-recipe/2 file, so every device gets
+     * it. Success holds a message when the server did not take it (the translation is then only on this phone).
+     */
+    suspend fun translate(e: RecipeIndex.Entry, r: Recipe): Result<String?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val app = PhoneApp.app
+            val lang = mcc.app.i18n.L.s.recipeLanguage
+            val t = mcc.app.AiClient(app.prefs.aiUrl, app.prefs.aiModel, app.prefs.aiKey).translate(r, lang)
+            opened[openedKey(e)] = app.store.saveTranslation(e, r, t)
+            val shareable = e.file.startsWith("recipes/") && e.languages.isNotEmpty()
+            val shared = if (app.prefs.publishUrl.isBlank() || !shareable) null
+                else runCatching { mcc.app.RecipePublisher(app.prefs.publishUrl, app.prefs.publishToken).publishTranslation(mcc.app.recipeKey(e.id), t) }
+            refresh(force = false)
+            shared?.exceptionOrNull()?.let { mcc.app.i18n.L.s.translationNotShared(it.message ?: it.javaClass.simpleName) }
+        }
+    }
+
+    suspend fun byId(id: String): Recipe? = find(id)?.let { load(it).getOrNull() }
+
+    /** The entry for [id], or for the same recipe under another id (older versions: one id per language, "-pt" / "-en"). */
+    fun find(id: String): RecipeIndex.Entry? = _state.value.index.let { l -> l.firstOrNull { it.id == id } ?: l.firstOrNull { mcc.app.recipeKey(it.id) == mcc.app.recipeKey(id) } }
 
     /**
      * A recipe that may be open on the machine: from this phone's list, or else the machine's own copy (the soup, worked

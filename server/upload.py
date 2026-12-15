@@ -1,8 +1,10 @@
-"""POST /v1/recipes: adds a phone-imported recipe (pt + en) to the private recipe repository.
+"""POST /v1/recipes: adds a phone-imported recipe (one mcc-recipe/2 file, every language) to the private recipe
+repository. POST /v1/recipes/<key>/translations: adds a language to a recipe of the repository (a translation made in
+the apps: only its words).
 
-Contract: docs/RECIPE-UPLOAD.md. Checks here first (key, one pt and one en, ids, machine limits, same structure and
-photo in both languages), then the repository's own tools/build_index.py decides, as the repository build does.
-The result is committed and pushed, and MCC_DEPLOY_CMD (if set) runs in the background.
+Contract: docs/RECIPE-UPLOAD.md. Checks here first (key, id, languages, texts, machine limits; for a translation the
+same shape and numbers as the recipe), then the repository's own tools/build_index.py decides, as the repository build
+does. The result is committed and pushed, and MCC_DEPLOY_CMD (if set) runs in the background.
 
 With MCC_STORE=folder (the all-in-one Docker image) there is no git: the recipe folder is checked with the same
 build_index.py in a scratch copy, and the files are written into it; the web server picks them up on its next check.
@@ -24,9 +26,14 @@ import threading
 import urllib.request
 from pathlib import Path
 
+import recipe_text
 from common import Problem, PublicOnlyRedirects, log, public_host
 
-LANGUAGES = ("pt", "en")
+LANGUAGES = ("pt", "en")  # what older apps send: one recipe in each
+REQUIRED_LANGUAGE = "en"  # every uploaded recipe has English: the apps show it where a recipe lacks their language
+LANG_RE = recipe_text.LANG_RE
+# keys a translation may be sent for: any recipe of the repository
+ANY_KEY_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,100}$")
 KEY_RE = re.compile(r"^web-[a-z0-9-]{1,60}$")
 MAX_IMAGE = 10 * 1024 * 1024
 W, H = 640, 400  # photo size used by the recipe repository (tools/fetch_images.py)
@@ -96,30 +103,59 @@ def repo_validator(repo: Path):
         sys.path.pop(0)
 
 
+def check_languages(r: dict, repo: Path, what: str = "the recipe"):
+    """Every language of mcc-recipe/2 recipe [r] through the repository's validator and the machine limits."""
+    shape = recipe_text.shape_problems(r)
+    if shape:
+        raise Problem(422, f"{what} is not valid: {'; '.join(shape[:3])}")
+    validate = repo_validator(repo)
+    limits = machine_limits(r)  # the settings are the same in every language
+    if limits:
+        raise Problem(422, f"{what} is not valid: {'; '.join(limits[:3])}")
+    for lang in recipe_text.languages_of(r):
+        problems = validate(recipe_text.resolve(r, lang)) if validate else []
+        if problems:
+            raise Problem(422, f"{what} ({lang}) is not valid: {'; '.join(problems[:3])}")
+
+
 def check(body, repo: Path):
-    """Returns (key, {"pt": recipe, "en": recipe}) or raises Problem(422)."""
+    """Returns (key, mcc-recipe/2 recipe) or raises Problem(422). The body holds "recipe" (mcc-recipe/2, every language
+    in one) or, from older apps, "recipes" (one mcc-recipe/1 recipe in Portuguese and one in English), which become one."""
     if not isinstance(body, dict):
-        raise Problem(422, "the body must be a JSON object with key and recipes")
-    key, recipes = body.get("key"), body.get("recipes")
+        raise Problem(422, "the body must be a JSON object with key and recipe")
+    key, recipe, recipes = body.get("key"), body.get("recipe"), body.get("recipes")
     if not isinstance(key, str) or not KEY_RE.fullmatch(key):
         raise Problem(422, "key must look like web-<lowercase-words-with-dashes> (at most 60 characters)")
+    if recipe is None:
+        recipe = legacy_pair(key, recipes)
+    if not isinstance(recipe, dict) or recipe.get("format") != recipe_text.FORMAT2:
+        raise Problem(422, f"recipe must be a {recipe_text.FORMAT2} recipe")
+    if recipe.get("id") != key:
+        raise Problem(422, f"the recipe's id must be {key}")
+    if REQUIRED_LANGUAGE not in recipe_text.languages_of(recipe):
+        raise Problem(422, "the recipe must have English among its languages (the apps' fallback)")
+    check_languages(recipe, repo)
+    return key, recipe
+
+
+def legacy_pair(key: str, recipes) -> dict:
+    """The Portuguese and English mcc-recipe/1 recipes older apps send, as one mcc-recipe/2 recipe."""
     if not isinstance(recipes, list) or len(recipes) != 2 or not all(isinstance(r, dict) for r in recipes):
         raise Problem(422, "recipes must hold exactly two recipes, one in Portuguese and one in English")
     by_lang = {r.get("language"): r for r in recipes}
     if set(by_lang) != set(LANGUAGES):
         raise Problem(422, "recipes must hold exactly one Portuguese (pt) and one English (en) recipe")
-    validate = repo_validator(repo)
     for lang, r in by_lang.items():
         if r.get("id") != f"{key}-{lang}":
             raise Problem(422, f"the {lang} recipe's id must be {key}-{lang}")
-        problems = (validate(r) if validate else []) + machine_limits(r)
-        if problems:
-            raise Problem(422, f"the {lang} recipe is not valid: {'; '.join(problems[:3])}")
     if structure(by_lang["pt"]) != structure(by_lang["en"]):
         raise Problem(422, "the Portuguese and English recipes must have the same steps, amounts and settings")
     if by_lang["pt"].get("image") != by_lang["en"].get("image"):
         raise Problem(422, "both languages must use the same photo")
-    return key, by_lang
+    try:
+        return recipe_text.merge({lang: by_lang[lang] for lang in LANGUAGES}, key)
+    except ValueError as e:
+        raise Problem(422, str(e)) from None
 
 
 def _loose(tag: str) -> str:
@@ -128,24 +164,41 @@ def _loose(tag: str) -> str:
     return " ".join("&" if w in ("&", "and", "e") else w for w in words)
 
 
-def map_tags(by_lang: dict, repo: Path):
-    """[repo] is the repository folder (its index.json), or the index.json file itself."""
+def _index_tags(e: dict, lang: str) -> list:
+    """The tags of an index entry in [lang]: mcc-recipe/2 entries have them per language, older ones have one language."""
+    by_lang = e.get("tagsByLanguage")
+    if isinstance(by_lang, dict):
+        return by_lang.get(lang) or []
+    return e.get("tags") or [] if e.get("language") == lang else []
+
+
+def map_tags(r: dict, repo: Path):
+    """The tags of mcc-recipe/2 recipe [r] spelled as the repository already has them, in each language. [repo] is the
+    repository folder (its index.json), or the index.json file itself."""
     index_file = repo if repo.suffix == ".json" else repo / "index.json"
     try:
         index = json.loads(index_file.read_text(encoding="utf-8")).get("recipes") or []
     except (OSError, ValueError, AttributeError):
         index = []
-    for lang, r in by_lang.items():
-        known = {_loose(t): t for e in index if isinstance(e, dict) and e.get("language") == lang
-                 for t in e.get("tags") or [] if isinstance(t, str) and t.strip()}
-        out = []
-        for t in r.get("tags") or []:
-            if isinstance(t, str) and t.strip():
-                synonyms = TAG_SYNONYMS.get(lang, {}).get(t.strip().casefold()) or ()
-                synonyms = (synonyms,) if isinstance(synonyms, str) else synonyms
-                out.append(known.get(_loose(t)) or next((known[_loose(x)] for x in synonyms if _loose(x) in known), None)
-                           or t.strip())
-        r["tags"] = list(dict.fromkeys(out))[:12]
+    langs = recipe_text.languages_of(r)
+
+    def mapped(t: str, lang: str) -> str:
+        known = {_loose(x): x for e in index if isinstance(e, dict)
+                 for x in _index_tags(e, lang) if isinstance(x, str) and x.strip()}
+        synonyms = TAG_SYNONYMS.get(lang, {}).get(t.strip().casefold()) or ()
+        synonyms = (synonyms,) if isinstance(synonyms, str) else synonyms
+        return known.get(_loose(t)) or next((known[_loose(x)] for x in synonyms if _loose(x) in known), None) or t.strip()
+
+    out, seen = [], set()
+    for t in r.get("tags") or []:
+        by_lang = {lang: recipe_text.pick(t, lang) for lang in langs}
+        if not all(isinstance(v, str) and v.strip() for v in by_lang.values()):
+            continue
+        tag = {lang: mapped(v, lang) for lang, v in by_lang.items()}
+        if tuple(tag.values()) not in seen:
+            seen.add(tuple(tag.values()))
+            out.append(tag)
+    r["tags"] = out[:12]
 
 
 # ---------------------------------------------------------------- photo
@@ -176,9 +229,9 @@ def store_photo(url: str, repo: Path) -> str:
     return rel
 
 
-def photo(by_lang: dict, repo: Path):
-    """Stores the recipe's photo in the repository and points both languages at it; drops it when that fails."""
-    image = by_lang["pt"].get("image")
+def photo(r: dict, repo: Path):
+    """Stores the recipe's photo in the repository and points the recipe at it; drops it when that fails."""
+    image = r.get("image")
     rel = None
     if isinstance(image, str) and image.startswith(("http://", "https://")):
         try:
@@ -187,16 +240,29 @@ def photo(by_lang: dict, repo: Path):
             log(f"photo dropped: {type(e).__name__}: {str(e)[:120]}")
     elif isinstance(image, str) and re.fullmatch(r"images/[A-Za-z0-9._-]+", image) and (repo / image).is_file():
         rel = image
-    for r in by_lang.values():
-        r.pop("image", None)
-        if rel:
-            r["image"] = rel
-            if rel != image:
-                r["imageSource"] = image
+    r.pop("image", None)
+    if rel:
+        r["image"] = rel
+        if rel != image:
+            r["imageSource"] = image
     return rel
 
 
 # ---------------------------------------------------------------- repository and deploy
+
+def recipe_files(key: str) -> list:
+    """The files a recipe key may have: one mcc-recipe/2 file, or one per language from before."""
+    return [f"recipes/{key}.json"] + [f"recipes/{key}-{lang}.json" for lang in LANGUAGES]
+
+
+def answer(key: str) -> dict:
+    """The reply to an upload: the key, and the id the apps find it under in index.json."""
+    return {"key": key, "ids": [key]}
+
+
+def dump(r: dict) -> str:
+    return json.dumps(r, ensure_ascii=False, indent=1) + "\n"
+
 
 class Uploader:
     def __init__(self, s):
@@ -262,11 +328,14 @@ class Uploader:
         if not h:
             return None
         names = self.git("show", "--name-only", "--format=", h).stdout.split()
-        m = next((re.fullmatch(r"recipes/(.+)-pt\.json", n) for n in names if re.fullmatch(r"recipes/.+-pt\.json", n)), None)
+        m = next((re.fullmatch(r"recipes/(.+?)(-pt)?\.json", n) for n in names
+                  if re.fullmatch(r"recipes/.+\.json", n) and not n.endswith("-en.json")), None)
         if not m:
             return None
-        key = m.group(1)
-        return {"key": key, "ids": [f"{key}-{lang}" for lang in LANGUAGES]}
+        return answer(m.group(1))
+
+    def taken(self, repo: Path, key: str) -> bool:
+        return any((repo / f).exists() for f in recipe_files(key))
 
     def _add(self, body, upload_key: str | None = None) -> dict:
         if self.s.store == "folder":
@@ -279,34 +348,122 @@ class Uploader:
                 log(f"upload {upload_key[:12]} was already added as {done['key']}")
                 return done
         key, original = check(body, repo)
-        files = [f"recipes/{key}-{lang}.json" for lang in LANGUAGES]
+        file = f"recipes/{key}.json"
         for attempt in range(2):
-            by_lang = copy.deepcopy(original)  # a retry starts again from the uploaded recipes (photo URL included)
+            r = copy.deepcopy(original)  # a retry starts again from the uploaded recipe (photo URL included)
             if attempt:
                 self.sync()
-            if any((repo / f).exists() for f in files):
+            if self.taken(repo, key):
                 raise Problem(409, "a recipe with this key already exists")
-            map_tags(by_lang, repo)
-            rel = photo(by_lang, repo)
+            map_tags(r, repo)
+            rel = photo(r, repo)
             (repo / "recipes").mkdir(exist_ok=True)
-            for lang in LANGUAGES:
-                text = json.dumps(by_lang[lang], ensure_ascii=False, indent=1) + "\n"
-                (repo / f"recipes/{key}-{lang}.json").write_text(text, encoding="utf-8")
-            b = subprocess.run([sys.executable, "-I", "tools/build_index.py"], cwd=repo, env=self.env,
-                               capture_output=True, text=True, timeout=300)
-            if b.returncode:
-                for f in files + ([rel] if rel else []):
+            (repo / file).write_text(dump(r), encoding="utf-8")
+            problem = self.build(repo)
+            if problem:
+                for f in [file] + ([rel] if rel else []):
                     (repo / f).unlink(missing_ok=True)
-                first = next((ln.strip() for ln in (b.stderr or b.stdout).splitlines() if ln.strip()), "")
-                raise Problem(422, f"the recipe repository rejected it: {first[:200] or 'build_index.py failed'}")
-            self.git("add", *files, "index.json", *([rel] if rel else []))
-            title = " ".join(str(by_lang["en"].get("title") or key).split())[:80]
+                raise Problem(422, f"the recipe repository rejected it: {problem}")
+            self.git("add", file, "index.json", *([rel] if rel else []))
+            title = " ".join(str(recipe_text.resolve(r, "en").get("title") or key).split())[:80]
             msg = f"Add {title} (phone import)" + (f"\n\nUpload-Key: {upload_key}" if upload_key else "")
             self.git("commit", "-q", "-m", msg)
             if self.git("push", "-q", "origin", f"HEAD:{self.s.git_branch}", check=False).returncode == 0:
                 self.deploy()
-                return {"key": key, "ids": [f"{key}-{lang}" for lang in LANGUAGES]}
+                return answer(key)
             log(f"push rejected for {key} (attempt {attempt + 1}), retrying on the new {self.s.git_branch}")
+        raise RuntimeError("could not push to the recipe repository")
+
+    def build(self, repo: Path) -> str | None:
+        """Runs the repository's tools/build_index.py; None when it passes, else its first complaint."""
+        b = subprocess.run([sys.executable, "-I", "tools/build_index.py"], cwd=repo, env=self.env,
+                           capture_output=True, text=True, timeout=300)
+        if b.returncode:
+            first = next((ln.strip() for ln in (b.stderr or b.stdout).splitlines()
+                          if ln.strip() and not ln.startswith("note:")), "")
+            return first[:200] or "build_index.py failed"
+        return None
+
+    # ------------------------------------------------------------ translations
+
+    def add_translation(self, key, body) -> dict:
+        """Stores a translation made in the apps (only the words: `{"lang": "it", "texts": {...}}`, AiClient.texts) in
+        recipe [key]'s file, as one more of its languages. Same checks as an upload: same shape, same numbers, the
+        repository's validator and build. A language the recipe has already is not replaced (409)."""
+        if not isinstance(key, str) or not ANY_KEY_RE.fullmatch(key):
+            raise Problem(404, "no such recipe")
+        if not isinstance(body, dict):
+            raise Problem(422, "the body must be a JSON object with lang and texts")
+        lang = body.get("lang")
+        if not isinstance(lang, str) or not LANG_RE.fullmatch(lang):
+            raise Problem(422, "lang must be a language code such as it, de or fr")
+        with self.lock:
+            try:
+                return self._add_translation(key, lang, body.get("texts"))
+            finally:
+                if self.s.store != "folder":
+                    try:
+                        self.sync()
+                    except Exception as e:  # noqa: BLE001
+                        log(f"cleanup sync failed: {e}")
+
+    def _add_translation(self, key: str, lang: str, texts) -> dict:
+        repo = self.s.repo_dir
+        self.sync()
+        path = repo / f"recipes/{key}.json"
+        if not path.is_file():
+            if any((repo / f"recipes/{key}-{x}.json").is_file() for x in LANGUAGES):
+                raise Problem(422, "this recipe is still one file per language: run tools/merge_languages.py on the "
+                                   "recipe repository first")
+            raise Problem(404, "no such recipe")
+        before = path.read_text(encoding="utf-8")
+        try:
+            r = json.loads(before)
+        except ValueError:
+            raise Problem(422, "the recipe's file is not valid JSON") from None
+        if not isinstance(r, dict) or r.get("format") != recipe_text.FORMAT2:
+            raise Problem(422, "the recipe's file is not a mcc-recipe/2 recipe")
+        langs = recipe_text.languages_of(r)
+        if lang in langs:
+            raise Problem(409, f"the recipe has {lang} already")
+        source = recipe_text.ENGLISH if recipe_text.ENGLISH in langs else (langs[0] if langs else recipe_text.ENGLISH)
+        try:
+            version = recipe_text.apply_texts(recipe_text.resolve(r, source), texts, lang)
+            merged = recipe_text.add_language(r, lang, version)
+        except ValueError as e:
+            raise Problem(422, f"the translation is not valid: {e}") from None
+        check_languages(merged, self.s.tools_dir if self.s.store == "folder" else repo, "the translated recipe")
+        title = " ".join(str(recipe_text.resolve(r, "en").get("title") or key).split())[:80]
+        if self.s.store == "folder":
+            part = path.with_name(f".{path.name}.part")
+            try:
+                part.write_text(dump(merged), encoding="utf-8")
+                part.replace(path)
+            except OSError as e:
+                raise RuntimeError(f"could not write to {repo}: {e}") from e
+            finally:
+                part.unlink(missing_ok=True)
+            problem = self.check_folder()
+            if problem:
+                path.write_text(before, encoding="utf-8")
+                raise Problem(422, f"the recipe repository rejected it: {problem[:200]}")
+            log(f"added {lang} to {key} in {repo}")
+            return {"key": key, "languages": merged["languages"]}
+        for attempt in range(2):
+            if attempt:
+                self.sync()
+                if not path.is_file() or path.read_text(encoding="utf-8") != before:
+                    raise Problem(409, "the recipe changed meanwhile: try again")
+            path.write_text(dump(merged), encoding="utf-8")
+            problem = self.build(repo)
+            if problem:
+                raise Problem(422, f"the recipe repository rejected it: {problem}")
+            self.git("add", f"recipes/{key}.json", "index.json")
+            self.git("commit", "-q", "-m", f"Add the {lang} translation of {title}")
+            if self.git("push", "-q", "origin", f"HEAD:{self.s.git_branch}", check=False).returncode == 0:
+                self.deploy()
+                return {"key": key, "languages": merged["languages"]}
+            log(f"push rejected for the {lang} translation of {key} (attempt {attempt + 1}), retrying")
         raise RuntimeError("could not push to the recipe repository")
 
     # ------------------------------------------------------------ folder mode (no git)
@@ -315,13 +472,13 @@ class Uploader:
         return self.s.repo_dir / ".mcc-upload-keys.json"
 
     def remembered(self, upload_key: str) -> dict | None:
-        """Folder mode: the answer to an upload already written with this Idempotency-Key, if its files are still there."""
+        """Folder mode: the answer to an upload already written with this Idempotency-Key, if its file is still there."""
         try:
             key = json.loads(self.keys_file().read_text(encoding="utf-8")).get(upload_key)
         except (OSError, ValueError, AttributeError):
             return None
-        if isinstance(key, str) and all((self.s.repo_dir / f"recipes/{key}-{lang}.json").is_file() for lang in LANGUAGES):
-            return {"key": key, "ids": [f"{key}-{lang}" for lang in LANGUAGES]}
+        if isinstance(key, str) and self.taken(self.s.repo_dir, key):
+            return answer(key)
         return None
 
     def remember(self, upload_key: str, key: str):
@@ -349,8 +506,8 @@ class Uploader:
             b = subprocess.run([sys.executable, "-I", str(script), str(stage)], env=self.env, capture_output=True,
                                text=True, timeout=300)
             if b.returncode:
-                return next((ln.strip() for ln in (b.stderr or b.stdout).splitlines() if ln.strip()), "") \
-                    or "build_index.py failed"
+                return next((ln.strip() for ln in (b.stderr or b.stdout).splitlines()
+                             if ln.strip() and not ln.startswith("note:")), "") or "build_index.py failed"
             return None
         finally:
             shutil.rmtree(stage, ignore_errors=True)
@@ -363,35 +520,31 @@ class Uploader:
             if done:
                 log(f"upload {upload_key[:12]} was already added as {done['key']}")
                 return done
-        key, by_lang = check(body, self.s.tools_dir)
-        files = [repo / f"recipes/{key}-{lang}.json" for lang in LANGUAGES]
-        if any(f.exists() for f in files):
+        key, r = check(body, self.s.tools_dir)
+        if self.taken(repo, key):
             raise Problem(409, "a recipe with this key already exists")
-        map_tags(by_lang, self.s.index_file)
+        f = repo / f"recipes/{key}.json"
+        map_tags(r, self.s.index_file)
         before = {p.name for p in (repo / "images").glob("*")} if (repo / "images").is_dir() else set()
-        rel = photo(by_lang, repo)
-        parts = [f.with_name(f".{f.name}.part") for f in files]
+        rel = photo(r, repo)
+        part = f.with_name(f".{f.name}.part")
         try:
-            for lang, part in zip(LANGUAGES, parts):  # both files appear together, never one alone
-                part.write_text(json.dumps(by_lang[lang], ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-            for part, f in zip(parts, files):
-                part.replace(f)
+            part.write_text(dump(r), encoding="utf-8")
+            part.replace(f)
         except OSError as e:
             raise RuntimeError(f"could not write to {repo}: {e} (is the folder writable by this container's user?)") from e
         finally:
-            for part in parts:
-                part.unlink(missing_ok=True)
+            part.unlink(missing_ok=True)
         problem = self.check_folder()
         if problem:
-            for f in files:
-                f.unlink(missing_ok=True)
+            f.unlink(missing_ok=True)
             if rel and Path(rel).name not in before:  # a photo another recipe already uses stays
                 (repo / rel).unlink(missing_ok=True)
             raise Problem(422, f"the recipe repository rejected it: {problem[:200]}")
         if upload_key:
             self.remember(upload_key, key)
         log(f"added {key} to {repo}; the recipe server shows it at its next check")
-        return {"key": key, "ids": [f"{key}-{lang}" for lang in LANGUAGES]}
+        return answer(key)
 
     def deploy(self):
         """Runs MCC_DEPLOY_CMD in the background. While it runs, later uploads share one more run after it."""

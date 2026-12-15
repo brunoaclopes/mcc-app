@@ -6,7 +6,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** mcc-recipe/1, see recipe-repo/FORMAT.md. */
+/**
+ * One recipe in one language: mcc-recipe/1, see recipe-repo/FORMAT.md. A mcc-recipe/2 file (every text in several
+ * languages, [MultiRecipe]) is read as this too, resolved to one language ([MultiRecipe.inLanguage]): most of the apps
+ * only ever see this form. [language] is the language of its texts; [languages] the ones the file really has
+ * (empty for a mcc-recipe/1 file: just [language]).
+ */
 @Serializable
 data class Recipe(
     val format: String,
@@ -24,7 +29,12 @@ data class Recipe(
     val ingredients: List<IngredientGroup> = emptyList(),
     val steps: List<Step>,
     val notes: List<String> = emptyList(),
+    val languages: List<String> = emptyList(),
 ) {
+    /** The languages this recipe's texts really exist in (not a fallback to English). */
+    val availableLanguages: List<String> get() = languages.ifEmpty { listOfNotNull(language) }
+    fun hasLanguage(lang: String) = lang in availableLanguages
+
     companion object {
         const val FORMAT = "mcc-recipe/1"
         const val MAX_SECONDS = 99 * 60
@@ -39,8 +49,15 @@ data class Recipe(
         fun maxSeconds(mode: Mode, g: Segment) = if (isLongKind(mode, g)) MAX_LONG_SECONDS else MAX_SECONDS
         val json = Json { ignoreUnknownKeys = true; classDiscriminator = "type"; explicitNulls = false }
 
-        /** Parses and validates; throws [IllegalArgumentException] with a readable message. */
-        fun parse(text: String): Recipe {
+        /**
+         * Parses and validates; throws [IllegalArgumentException] with a readable message. A mcc-recipe/2 file is
+         * resolved to [lang] (English, or any language it has, where it lacks [lang]); a mcc-recipe/1 file is what it is.
+         */
+        fun parse(text: String, lang: String = LText.ENGLISH): Recipe =
+            if (MultiRecipe.isMulti(text)) MultiRecipe.parse(text).inLanguage(lang) else parseOne(text)
+
+        /** A mcc-recipe/1 document (also what [MultiRecipe.inLanguage] produces). */
+        internal fun parseOne(text: String): Recipe {
             val r = try {
                 json.decodeFromString(serializer(), text)
             } catch (e: kotlinx.serialization.SerializationException) {
@@ -135,7 +152,27 @@ data class RecipeIndex(val format: String, val generated: String? = null, val re
         val sha256: String? = null,
         /** BlurHash of the photo (FORMAT.md), painted blurred while the photo loads; absent without a photo. */
         val blurhash: String? = null,
-    )
+        /** A mcc-recipe/2 file: the languages it has, and its title and tags in each (FORMAT.md). */
+        val languages: List<String> = emptyList(),
+        val titles: Map<String, String> = emptyMap(),
+        val tagsByLanguage: Map<String, List<String>> = emptyMap(),
+    ) {
+        val availableLanguages: List<String> get() = languages.ifEmpty { listOfNotNull(language) }
+
+        /**
+         * This entry as the list shows it in [lang]: title and tags in that language, else in English, else in any it
+         * has; [language] becomes the language picked.
+         */
+        fun inLanguage(lang: String): Entry {
+            if (languages.isEmpty() && titles.isEmpty()) return this
+            val picked = LText.pickLanguage(availableLanguages, lang) ?: language
+            return copy(
+                title = titles[lang] ?: titles[LText.ENGLISH] ?: titles[picked] ?: titles.values.firstOrNull() ?: title,
+                tags = tagsByLanguage[lang] ?: tagsByLanguage[LText.ENGLISH] ?: tagsByLanguage[picked] ?: tags,
+                language = picked,
+            )
+        }
+    }
 
     companion object {
         fun parse(text: String): RecipeIndex = Recipe.json.decodeFromString(serializer(), text)

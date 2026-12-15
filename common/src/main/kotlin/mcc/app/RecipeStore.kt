@@ -1,6 +1,7 @@
 package mcc.app
 
 import android.content.Context
+import mcc.recipe.MultiRecipe
 import mcc.recipe.Programs
 import mcc.recipe.Recipe
 import mcc.recipe.RecipeIndex
@@ -58,9 +59,9 @@ class RecipeStore(
         // built-in programs first, then recipes imported on this machine, then the server's, then online ones
         val mineRecipes = mineRecipes()
         // a recipe improved with the AI (a copy in mine/) is shown instead of the one it came from
-        val replaced = mineRecipes.mapNotNull { (r, _) -> r.source?.takeIf { it.kind == AiClient.TWEAK }?.ref }.toSet()
+        val replaced = mineRecipes.mapNotNull { (m, _) -> m.all().first().source?.takeIf { it.kind == AiClient.TWEAK }?.ref }.toSet()
         fun kept(e: RecipeIndex.Entry) = mcc.app.recipeKey(e.id) !in replaced
-        val own = mineRecipes.map { (r, f) -> entry(r, "mine/" + f.name) } + (server?.recipes ?: emptyList()).filter(::kept)
+        val own = mineRecipes.map { (m, f) -> m.entry("mine/" + f.name) } + (server?.recipes ?: emptyList()).filter(::kept)
         var onlineEntries = emptyList<RecipeIndex.Entry>()
         if (online()) {
             val (list, w) = onlineIndex(refresh)
@@ -74,8 +75,61 @@ class RecipeStore(
             warning = if (base.isBlank() && !online()) w else warning ?: w
             onlineEntries = onlineEntries + list.filter(::kept)
         }
-        val all = programs.map { entry(it, PROGRAM + it.id) }.filter(::kept) + own + onlineEntries
-        return RecipeIndex(format = "mcc-index/1", generated = server?.generated, recipes = all) to warning
+        val all = programs.map { it.entry(PROGRAM + it.id) }.filter(::kept) + own + onlineEntries
+        return RecipeIndex(format = "mcc-index/1", generated = server?.generated, recipes = withTranslations(all)) to warning
+    }
+
+    // ---- translations made on this device (the Translate button), for recipes that lack the recipe language
+
+    private val translationsDir get() = File(localDir, "translations")
+    private fun translationFile(id: String, lang: String) = File(translationsDir, "$lang/${recipeKey(id)}.json")
+
+    /** Titles and tags of the recipes translated on this device, so the list shows them in the recipe language too. */
+    private fun withTranslations(entries: List<RecipeIndex.Entry>): List<RecipeIndex.Entry> {
+        val lang = mcc.app.i18n.L.s.recipeLanguage
+        val files = File(translationsDir, lang).list()?.toSet() ?: return entries
+        if (files.isEmpty()) return entries
+        return entries.map { e ->
+            if (lang in e.availableLanguages || "${recipeKey(e.id)}.json" !in files) e
+            else runCatching { Recipe.parse(translationFile(e.id, lang).readText()) }.getOrNull()?.let { t ->
+                val base = if (e.titles.isEmpty()) mapOf((e.language ?: "en") to e.title) else e.titles
+                val tags = if (e.tagsByLanguage.isEmpty()) mapOf((e.language ?: "en") to e.tags) else e.tagsByLanguage
+                e.copy(languages = e.availableLanguages, titles = base + (lang to t.title), tagsByLanguage = tags + (lang to t.tags))
+            } ?: e
+        }
+    }
+
+    /**
+     * [r] translated on this device to [lang] (its own language list then includes [lang]), or null. A translation made
+     * before the recipe changed (other steps or amounts) is dropped.
+     */
+    private fun cachedTranslation(r: Recipe, lang: String): Recipe? {
+        if (r.hasLanguage(lang)) return null
+        val f = translationFile(r.id, lang)
+        if (!f.exists()) return null
+        val t = runCatching { Recipe.parse(f.readText()) }.getOrNull()
+        if (t == null || !MultiRecipe.sameStructure(t, r)) { f.delete(); return null }
+        return t.copy(id = r.id, language = lang, languages = r.availableLanguages + lang)
+    }
+
+    /**
+     * Keeps a translation made with the Translate button ([AiClient.translate]): written into the recipe itself when it
+     * is one of mine, else in this device's translation cache. Returns the recipe as it shows now.
+     */
+    fun saveTranslation(e: RecipeIndex.Entry, original: Recipe, translated: Recipe): Recipe {
+        val lang = translated.language ?: return translated
+        require(MultiRecipe.sameStructure(original, translated)) { "the translation changed the recipe" }
+        if (isMine(e)) {
+            val f = File(localDir, e.file)
+            val m = MultiRecipe.parse(f.readText())
+            val merged = m.withLanguage(translated.copy(id = m.id), lang)
+            File(f.path + ".part").apply { writeText(merged.encode()); renameTo(f) }
+            return merged.inLanguage(lang)
+        }
+        val f = translationFile(original.id, lang)
+        f.parentFile?.mkdirs()
+        File(f.path + ".part").apply { writeText(Recipe.json.encodeToString(Recipe.serializer(), translated.copy(languages = emptyList()))); renameTo(f) }
+        return translated.copy(id = original.id, languages = original.availableLanguages + lang)
     }
 
     /** "mc2-24407-pt" / "mc3-24407-en": recipes converted from the stock apps carry the stock recipe number. */
@@ -94,12 +148,16 @@ class RecipeStore(
         if (refresh && (!f.exists() || System.currentTimeMillis() - f.lastModified() > ONLINE_MAX_AGE_MS)) {
             try {
                 val out = ArrayList<RecipeIndex.Entry>()
-                var page = 1
-                do {
-                    val data = McOnline.parseList(fetch(McOnline.listUrl(page, withMembers), McOnline.headers(lang)).toString(Charsets.UTF_8))
-                    out += McOnline.entries(data, lang, withMembers, mcc.app.i18n.L.s.tagMember)
-                    page++
-                } while (page <= data.totalPage && page <= 50)
+                // in the UI language (Accept-Language: it-IT…); English when the website has nothing in it
+                for (l in listOf(lang, "en").distinct()) {
+                    var page = 1
+                    do {
+                        val data = McOnline.parseList(fetch(McOnline.listUrl(page, withMembers), McOnline.headers(l)).toString(Charsets.UTF_8))
+                        out += McOnline.entries(data, l, withMembers, mcc.app.i18n.L.s.tagMember)
+                        page++
+                    } while (page <= data.totalPage && page <= 50)
+                    if (out.isNotEmpty()) break
+                }
                 if (out.isNotEmpty()) {
                     onlineDir.mkdirs()
                     val idx = RecipeIndex(format = "mcc-index/1", generated = java.util.Date().toString(), recipes = out)
@@ -116,24 +174,35 @@ class RecipeStore(
     }
 
     /**
-     * The Moulinex Companion list, from the cache, downloaded again when older than a week. Always the Portuguese
-     * catalogue: the English one (moulinex.co.uk) only has old recipes without machine settings.
+     * The Moulinex Companion list, from the cache, downloaded again when older than a week: the catalogue of the
+     * recipe language (moulinex.it for Italian…), else the English one ([Moulinex.catalogues]). English and Portuguese
+     * use the Portuguese catalogue: the English one (moulinex.co.uk) only has old recipes without machine settings.
      */
     private fun moulinexIndex(refresh: Boolean): Pair<List<RecipeIndex.Entry>, String?> {
-        val lang = Moulinex.LANG
+        val ui = onlineLang()
+        val first = Moulinex.catalogues(ui).first()
         // "-2": lists cached before the food guides were left out are fetched again
-        File(onlineDir, "moulinex-$lang.json").delete()
-        val f = File(onlineDir, "moulinex-$lang-2.json")
+        File(onlineDir, "moulinex-$first.json").delete()
+        val f = File(onlineDir, "moulinex-$first-2.json")
         var warning: String? = null
         if (refresh && (!f.exists() || System.currentTimeMillis() - f.lastModified() > MOULINEX_MAX_AGE_MS)) {
             try {
                 val out = ArrayList<RecipeIndex.Entry>()
-                var page = 0
-                do {
-                    val data = Moulinex.parseList(fetch(Moulinex.searchUrl(page, lang), Moulinex.headers(), Moulinex.searchBody(lang)).toString(Charsets.UTF_8), lang)
-                    out += data.entries
-                    page++
-                } while (page < data.pages && page < 10)
+                val catalogues = Moulinex.catalogues(ui)
+                for (lang in catalogues) {
+                    try {
+                        var page = 0
+                        do {
+                            val data = Moulinex.parseList(fetch(Moulinex.searchUrl(page, lang), Moulinex.headers(), Moulinex.searchBody(lang)).toString(Charsets.UTF_8), lang)
+                            out += data.entries
+                            page++
+                        } while (page < data.pages && page < 10)
+                    } catch (e: Exception) {
+                        if (lang == catalogues.last()) throw e // a market the API doesn't know: try the next one
+                        out.clear()
+                    }
+                    if (out.isNotEmpty()) break
+                }
                 val unique = out.distinctBy { it.id }
                 out.clear(); out += unique
                 if (out.isNotEmpty()) {
@@ -153,43 +222,57 @@ class RecipeStore(
     /** A recipe read live from a website (Monsieur Cuisine or Moulinex) and converted when opened. */
     fun isOnline(e: RecipeIndex.Entry) = e.file.startsWith(McOnline.FILE_PREFIX) || e.file.startsWith(Moulinex.FILE_PREFIX)
 
-    private val programs = Programs.cooking()
-
-    private fun entry(r: Recipe, file: String) = RecipeIndex.Entry(r.id, r.title, r.language, r.tags, r.totalMinutes, r.image, file)
+    /** The cooking programs (one entry each, with their titles in every language). */
+    private val programs = Programs.multi.filter { !it.id.startsWith("program-clean") }
 
     /** Recipes made on this device (AI import, AI improvements), newest first, with their files. */
-    private fun mineRecipes(): List<Pair<Recipe, File>> =
+    private fun mineRecipes(): List<Pair<MultiRecipe, File>> =
         (mineDir.listFiles { f -> f.name.endsWith(".json") } ?: emptyArray()).sortedByDescending { it.lastModified() }.mapNotNull { f ->
-            runCatching { Recipe.parse(f.readText()) to f }.getOrNull()
+            runCatching { MultiRecipe.parse(f.readText()) to f }.getOrNull()
         }
 
     private val mineDir get() = File(localDir, "mine")
 
-    /** Saves an imported recipe (tagged "My recipes" in its language) and returns it; it shows up in the list after [loadIndex]. */
-    fun saveMine(r: Recipe): Recipe {
-        val tag = mcc.app.i18n.L.strings(if (r.language == "en") "en" else "pt").tagMine
-        val out = r.copy(tags = (listOf(tag) + r.tags.filter { it != tag }).take(4))
+    /**
+     * Saves an imported recipe, [versions] being the same recipe in each language it was made in (tagged "My recipes" in
+     * each), as one mcc-recipe/2 file; returns it in the recipe language. It shows up in the list after [loadIndex].
+     */
+    fun saveMine(versions: List<Recipe>): Recipe {
+        val tagged = versions.map { r ->
+            val tag = mcc.app.i18n.L.strings(mcc.app.i18n.L.known(r.language).let { if (it == r.language) it else "en" }).tagMine
+            r.copy(tags = (listOf(tag) + r.tags.filter { it != tag }).take(4), languages = emptyList())
+        }
+        val m = MultiRecipe.of(tagged)
         mineDir.mkdirs()
-        File(mineDir, out.id + ".json").writeText(Recipe.json.encodeToString(Recipe.serializer(), out))
-        return out
+        File(mineDir, m.id + ".json").writeText(m.encode())
+        // the same recipe saved before as one file per language
+        listOf("pt", "en").forEach { File(mineDir, "${m.id}-$it.json").delete() }
+        return m.inLanguage(mcc.app.i18n.L.s.recipeLanguage)
     }
 
     fun isMine(e: RecipeIndex.Entry) = e.file.startsWith("mine/")
-    /** Deletes one of my recipes, with its other-language copy. */
+    /** Deletes one of my recipes, with the other-language copies older versions kept as files of their own. */
     fun deleteMine(e: RecipeIndex.Entry) {
         if (!isMine(e)) return
         File(localDir, e.file).delete()
-        val base = e.id.replace(Regex("-(pt|en)$"), "")
-        if (base != e.id) listOf("pt", "en").forEach { File(mineDir, "$base-$it.json").delete() }
+        val base = recipeKey(e.id)
+        listOf("pt", "en").forEach { File(mineDir, "$base-$it.json").delete() }
+        File(mineDir, "$base.json").delete()
     }
 
     /**
      * The recipe behind an index entry, downloading it when it is not cached. With [download] false, an online
-     * recipe that has not been opened yet is not fetched (the ingredient search reads every recipe).
+     * recipe that has not been opened yet is not fetched (the ingredient search reads every recipe). The recipe comes in
+     * [lang] when it has it (or a translation made on this device), else in English or the language it has.
      */
-    fun loadRecipe(entry: RecipeIndex.Entry, download: Boolean = true): Recipe {
-        if (entry.file.startsWith(PROGRAM)) return Programs.all().first { it.id == entry.file.removePrefix(PROGRAM) }
-        if (isMine(entry)) return Recipe.parse(File(localDir, entry.file).readText())
+    fun loadRecipe(entry: RecipeIndex.Entry, download: Boolean = true, lang: String = mcc.app.i18n.L.s.recipeLanguage): Recipe {
+        val r = load(entry, download, lang)
+        return cachedTranslation(r, lang) ?: r
+    }
+
+    private fun load(entry: RecipeIndex.Entry, download: Boolean, lang: String): Recipe {
+        if (entry.file.startsWith(PROGRAM)) return Programs.byId(entry.file.removePrefix(PROGRAM), lang) ?: error("no program ${entry.id}")
+        if (isMine(entry)) return Recipe.parse(File(localDir, entry.file).readText(), lang)
         if (entry.file.startsWith(Moulinex.FILE_PREFIX)) {
             val lang = entry.language ?: Moulinex.LANG
             val f = File(onlineDir, "recipes/${entry.id}.json")
@@ -226,7 +309,7 @@ class RecipeStore(
             f.parentFile?.mkdirs()
             f.writeBytes(bytes)
         }
-        return Recipe.parse(f.readText())
+        return Recipe.parse(f.readText(), lang)
     }
 
     /**

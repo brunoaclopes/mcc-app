@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import mcc.app.i18n.L
+import mcc.app.ui.visible
 import mcc.app.ui.Icon
 import mcc.phone.Menu
 import mcc.phone.P
@@ -208,7 +209,7 @@ private fun LazyListScope.menuItems(onOpenRecipe: (String) -> Unit) {
 private fun WeekMenu(onOpenRecipe: (String) -> Unit) {
     val app = PhoneApp.app
     val entries by app.menu.items.collectAsState()
-    val index = Recipes.state.collectAsState().value.index
+    val index = Recipes.state.collectAsState().value.index.let { androidx.compose.runtime.remember(it) { it.visible(L.s.recipeLanguage) } }
     val ui = LocalUi.current
     val haptic = rememberHaptic()
     val S = P.s
@@ -227,7 +228,7 @@ private fun WeekMenu(onOpenRecipe: (String) -> Unit) {
                 modifier = Modifier.padding(top = 10.dp))
             if (planned.isEmpty()) Text(S.menuDayEmpty, style = MaterialTheme.typography.bodySmall, color = Mc.text3)
             planned.forEach { m ->
-                val e = index.firstOrNull { it.id == m.id }
+                val e = index.firstOrNull { it.id == m.id } ?: index.firstOrNull { mcc.app.recipeKey(it.id) == mcc.app.recipeKey(m.id) }
                 Row(Modifier.fillMaxWidth().clip(smooth(18.dp)).background(Mc.surface.copy(alpha = 0.95f)).clickable { onOpenRecipe(m.id) }.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (e != null) Cover(e.id, e.title, e.tags, e.image, 160, Modifier.size(44.dp).clip(smooth(12.dp)))
