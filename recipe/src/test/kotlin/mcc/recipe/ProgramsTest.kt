@@ -48,4 +48,18 @@ class ProgramsTest {
         assertEquals("pt", Programs.cleaning("pt").language)
         assertTrue(Programs.isCleaning(Programs.cleaning("en")))
     }
+
+    @Test fun prewashIsAShortWarmSoakListedWithTheCleanings() {
+        for (lang in listOf("en", "pt")) {
+            val r = Programs.cleanings(lang).single { it.id == "program-clean-prewash-$lang" }
+            assertTrue(Programs.isCleaning(r))
+            assertEquals(500, r.steps.filterIsInstance<Step.Weigh>().single().grams)
+            val soak = r.steps.filterIsInstance<Step.Machine>().single().segments.single()
+            assertEquals(240, soak.seconds)
+            assertEquals(60, soak.tempC)
+            assertTrue(soak.speed in 1..3)
+        }
+        assertEquals("Prewash", Programs.cleanings("en").first { it.id.contains("prewash") }.title)
+        assertEquals("Pré-lavagem", Programs.cleanings("pt").first { it.id.contains("prewash") }.title)
+    }
 }

@@ -55,6 +55,7 @@ immediately, so a crashed or killed tablet app does not leave the motor running.
 | T8 turbo | pass: short burst, stops on release |
 | T8c cleaning | pass: soak + bursts to speed 6, no foam; program now one wash step + rinse |
 | T9a knead | pass: 15 s reverse, 35 s rest, 70 s forward (stock preset) |
+| T9d heavy dough (supervised, NOT yet run) | 700 g dough (e.g. 450 g flour, 250 g water): expect 20 s bursts at speed 2 alternating direction, 20 s rests, same total time; stay next to the machine, stop at once if the motor struggles, smells hot or the bowl base warms; the "Heavy dough" notice shows once when the step starts and Start/Stop still work; then 1000 g, never above 1200 g (refused) |
 | T9b roast | pass after fix: the board's roast mode does not stir by itself; the app now repeats 5 s stir + 30 s heat |
 | T9c steam | pass: boils and steams at speed 1 (now in reverse, as the stock preset) |
 

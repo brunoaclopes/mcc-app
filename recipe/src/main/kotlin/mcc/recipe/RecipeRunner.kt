@@ -54,6 +54,8 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
         val totalMillis: Long? = null,
         /** What the user added to the machine step (negative: took off); 0 when it runs as the recipe says. */
         val addedMillis: Long = 0,
+        /** The kneading step runs in gentle bursts with pauses: the bowl holds more dough than the stock preset takes. */
+        val gentleKnead: Boolean = false,
     )
 
     /** What [adjustTime] did. */
@@ -113,6 +115,11 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
     private var event: Event? = null
     /** Net time the user added to (or took off) the current machine step. */
     private var addedMillis = 0L
+    /** The current kneading step runs as gentle bursts with pauses, because the bowl holds more than the stock preset takes. */
+    private var heavyKnead = false
+
+    private fun planFor(step: Step.Machine): List<RunRequest> =
+        MachinePlan.expand(step, heavyKnead && step.mode == Mode.KNEAD, machine.heavyKneadSpeed)
 
     init { enterStep(0, nowMillis = 0) }
 
@@ -141,7 +148,16 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
     fun start(nowMillis: Long): Boolean {
         val step = currentStep as? Step.Machine ?: return false
         if (phase != Phase.READY && phase != Phase.PAUSED) return false
-        if (plan.isEmpty()) plan = MachinePlan.expand(step)
+        // a kneading step that has not started yet looks at the bowl again each time: more dough than the stock preset
+        // takes is kneaded in gentle bursts with pauses, the same total time
+        val fresh = plan.isEmpty() ||
+            (step.mode == Mode.KNEAD && phase == Phase.READY && segmentIndex == 0 && resumeMillis == null && addedMillis == 0L)
+        if (fresh) {
+            if (step.mode == Mode.KNEAD) {
+                heavyKnead = machine.snapshot(nowMillis).contentGrams?.let { it > machine.kneadContentLimitGrams } ?: false
+            }
+            plan = planFor(step)
+        }
         return startSegment(nowMillis)
     }
 
@@ -166,7 +182,7 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
         val snap = machine.snapshot(nowMillis)
         val running = phase == Phase.RUNNING
         if (running && !snap.running) return Retime.NOT_ALLOWED // it just stopped: the next tick deals with it
-        if (plan.isEmpty()) plan = MachinePlan.expand(step)
+        if (plan.isEmpty()) plan = planFor(step)
         val current = plan[segmentIndex]
         val currentLeft = currentLeft(snap)
         // what is left of the step, segment by segment, from the current one on
@@ -238,7 +254,7 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
         val snap = machine.snapshot(nowMillis)
         val running = phase == Phase.RUNNING
         if (running && !snap.running) return Retime.NOT_ALLOWED
-        val orig = MachinePlan.expand(step)
+        val orig = planFor(step)
         if (plan.isEmpty()) plan = orig
         val k = segmentIndex
         val left = currentLeft(snap)
@@ -360,7 +376,7 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
         val step = currentStep
         val snap = machine.snapshot(nowMillis)
         val remaining = if (step is Step.Machine) {
-            val p = if (plan.isEmpty()) MachinePlan.expand(step) else plan
+            val p = if (plan.isEmpty()) planFor(step) else plan
             val current = when {
                 phase == Phase.RUNNING && snap.running -> snap.remainingMillis
                 resumeMillis != null -> resumeMillis!!
@@ -373,7 +389,7 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
             step = step,
             phase = phase,
             segmentIndex = segmentIndex,
-            segmentCount = if (step is Step.Machine) (if (plan.isEmpty()) MachinePlan.expand(step) else plan).size else 0,
+            segmentCount = if (step is Step.Machine) (if (plan.isEmpty()) planFor(step) else plan).size else 0,
             remainingMillis = remaining,
             weighedGrams = if (step is Step.Weigh && !tareWanted) snap.scaleGrams else null,
             message = message,
@@ -381,6 +397,7 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
             heatingTo = if (heatWaiting) plan.getOrNull(segmentIndex)?.temperatureC else null,
             totalMillis = if (step is Step.Machine) step.segments.sumOf { it.seconds } * 1000L + addedMillis else null,
             addedMillis = addedMillis,
+            gentleKnead = heavyKnead && step is Step.Machine && step.mode == Mode.KNEAD,
         )
     }
 
@@ -411,6 +428,7 @@ class RecipeRunner(recipe: Recipe, private val machine: MachineApi) {
         resumeMillis = null
         heatWaiting = false; heatWaited = 0; weighHeldSince = null
         addedMillis = 0
+        heavyKnead = false
         if (!keepMessage) { message = null; event = null }
         tareWanted = currentStep is Step.Weigh
         if (tareWanted && machine.requestTare(nowMillis)) tareWanted = false

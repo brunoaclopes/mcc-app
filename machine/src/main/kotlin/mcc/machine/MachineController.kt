@@ -42,6 +42,13 @@ data class SafetyLimits(
     val maxKneadSpeed: Int = 4,
     /** Stock app: kneading at most 600 g of dough. */
     val maxKneadContentGrams: Int = 600,
+    /**
+     * Heavy dough (this app, not the stock app): above [maxKneadContentGrams] kneading is allowed only in gentle
+     * bursts, at speed [heavyKneadSpeed] or less (the recipe layer adds pauses between them), up to this weight.
+     * Above it every kneading run is refused. Not a figure from the manufacturer: lower it if the motor runs hot.
+     */
+    val maxHeavyKneadContentGrams: Int = 1200,
+    val heavyKneadSpeed: Int = 2,
     /** After a tare the board needs a moment before its weight readings use the new zero. */
     val tareSettleMillis: Long = 1_500L,
 )
@@ -115,6 +122,10 @@ interface MachineApi {
     fun retime(remainingMillis: Long, nowMillis: Long): StartResult
     /** The longest [req] may run (its whole duration), with the current settings. */
     fun maxDurationFor(req: RunRequest): Long
+    /** Most grams of dough the stock kneading preset takes; above it kneading goes on in gentle bursts. */
+    val kneadContentLimitGrams: Int get() = 600
+    /** The speed those gentle bursts may use. */
+    val heavyKneadSpeed: Int get() = 2
 }
 
 /**
@@ -126,6 +137,8 @@ class MachineController(
     val limits: SafetyLimits = SafetyLimits(),
     private val onStopped: (StopReason, String?) -> Unit = { _, _ -> },
 ) : MachineApi {
+    override val kneadContentLimitGrams: Int get() = limits.maxKneadContentGrams
+    override val heavyKneadSpeed: Int get() = limits.heavyKneadSpeed
     private val reader = RxFrameReader()
     private var lastFrame: RxFrame? = null
     private var lastFrameAt: Long = Long.MIN_VALUE
@@ -262,11 +275,17 @@ class MachineController(
                 req.durationMillis > limits.maxTurboMillis -> r("turbo is limited to ${limits.maxTurboMillis / 1000} s", RejectCode.TURBO_TOO_LONG, (limits.maxTurboMillis / 1000).toInt())
                 else -> null
             }
-            RunMode.KNEAD -> when {
-                req.temperatureC > 0 -> r("kneading cannot heat", RejectCode.KNEAD_HEAT)
-                req.speedLevel > limits.maxKneadSpeed -> r("kneading allows speed <= ${limits.maxKneadSpeed}", RejectCode.KNEAD_SPEED, limits.maxKneadSpeed)
-                (contentGrams(nowMillis) ?: 0) > limits.maxKneadContentGrams -> r("kneading allows <= ${limits.maxKneadContentGrams} g", RejectCode.KNEAD_TOO_MUCH, limits.maxKneadContentGrams)
-                else -> null
+            RunMode.KNEAD -> {
+                val content = contentGrams(nowMillis) ?: 0
+                when {
+                    req.temperatureC > 0 -> r("kneading cannot heat", RejectCode.KNEAD_HEAT)
+                    req.speedLevel > limits.maxKneadSpeed -> r("kneading allows speed <= ${limits.maxKneadSpeed}", RejectCode.KNEAD_SPEED, limits.maxKneadSpeed)
+                    content > limits.maxHeavyKneadContentGrams -> r("kneading allows <= ${limits.maxHeavyKneadContentGrams} g", RejectCode.KNEAD_TOO_MUCH, limits.maxHeavyKneadContentGrams)
+                    // heavy dough: only the gentle bursts (and the rests between them) of RecipeRunner
+                    content > limits.maxKneadContentGrams && req.speedLevel > limits.heavyKneadSpeed ->
+                        r("above ${limits.maxKneadContentGrams} g kneading allows speed <= ${limits.heavyKneadSpeed}", RejectCode.KNEAD_TOO_MUCH, limits.maxKneadContentGrams)
+                    else -> null
+                }
             }
             RunMode.ROAST -> if (req.speedLevel > 1) r("roasting allows speed <= 1", RejectCode.ROAST_SPEED, 1) else null
             RunMode.STEAM -> when {

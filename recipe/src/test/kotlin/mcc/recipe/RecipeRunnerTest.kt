@@ -242,6 +242,41 @@ class RecipeRunnerTest {
         assertTrue(r.state(now).message!!.contains("not enabled"))
     }
 
+    @Test fun heavyKneadAlternatesGentleBurstsAndRestsForTheSameTime() {
+        val k = MachinePlan.heavyKnead(140_000, 2)
+        assertEquals(140_000L, k.sumOf { it.durationMillis })
+        assertTrue(k.all { it.mode == RunMode.KNEAD && it.temperatureC == 0 })
+        assertEquals(listOf(2, 0, 2, 0, 2, 0, 2), k.map { it.speedLevel }, "bursts at speed 2 with rests between, ending on a burst")
+        assertEquals(listOf(true, false, true, false), k.filter { it.speedLevel > 0 }.map { it.reverse }, "the blade turns both ways")
+        assertEquals(listOf(5_000L), MachinePlan.heavyKnead(5_000, 2).map { it.durationMillis })
+        assertEquals(listOf(2, 0, 2), MachinePlan.heavyKnead(45_000, 2).map { it.speedLevel })
+    }
+
+    @Test fun kneadingHeavyDoughRunsInGentleBurstsInsteadOfBeingRefused() {
+        controller.userEnabledModes = setOf(RunMode.KNEAD)
+        readyToHeat() // 1000 g in the bowl: more than the stock preset takes
+        val r = RecipeRunner(recipe(Step.Machine(mode = Mode.KNEAD, segments = listOf(Segment(140))), Step.Instruction("next")), controller)
+        assertTrue(r.start(now), "not refused")
+        assertTrue(r.state(now).gentleKnead)
+        assertEquals(7, r.state(now).segmentCount, "four bursts with a rest between each")
+        run(r, 2_000)
+        assertTrue(controller.snapshot(now).running)
+        assertEquals(2, controller.snapshot(now).request!!.speedLevel)
+        run(r, 150_000)
+        assertEquals(1, r.stepIndex, "the whole step ran and moved on")
+    }
+
+    @Test fun kneadingALightDoughKeepsTheStockPattern() {
+        controller.userEnabledModes = setOf(RunMode.KNEAD)
+        board.grossGrams = 500; run(null, 1_000)
+        assertTrue(controller.setEmptyBowlReference(now))
+        board.grossGrams = 1000; run(null, 1_000) // 500 g
+        val r = RecipeRunner(recipe(Step.Machine(mode = Mode.KNEAD, segments = listOf(Segment(120)))), controller)
+        assertTrue(r.start(now))
+        assertEquals(false, r.state(now).gentleKnead)
+        assertEquals(3, r.state(now).segmentCount)
+    }
+
     @Test fun presetExpansionMatchesStockApp() {
         val k = MachinePlan.knead(120_000)
         assertEquals(listOf(15_000L, 35_000L, 70_000L), k.map { it.durationMillis })

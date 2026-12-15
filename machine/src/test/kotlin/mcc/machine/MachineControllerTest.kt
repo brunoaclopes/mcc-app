@@ -110,6 +110,23 @@ class MachineControllerTest {
         assertIs<StartResult.Rejected>(c.start(RunRequest(1, 131, 60_000), 20))
     }
 
+    @Test fun heavyDoughKneadsOnlyInGentleBurstsUpToTheHeavyLimit() {
+        val c = controller()
+        c.userEnabledModes = setOf(RunMode.KNEAD)
+        c.feed(rx(weight = 0), 0); c.setEmptyBowlReference(0); c.feed(rx(weight = 1000), 10)
+        val fast = c.start(RunRequest(4, 0, 20_000, reverse = true, mode = RunMode.KNEAD), 20)
+        assertIs<StartResult.Rejected>(fast, "the stock speed is refused above 600 g")
+        assertEquals(RejectCode.KNEAD_TOO_MUCH, fast.code); assertEquals(600, fast.value)
+        assertIs<StartResult.Started>(c.start(RunRequest(2, 0, 20_000, reverse = true, mode = RunMode.KNEAD), 20), "gentle burst")
+        c.stop(30)
+        assertIs<StartResult.Started>(c.start(RunRequest(0, 0, 20_000, mode = RunMode.KNEAD), 40), "rest between bursts")
+        c.stop(50)
+        c.feed(rx(weight = 1300), 60)
+        val tooMuch = c.start(RunRequest(2, 0, 20_000, mode = RunMode.KNEAD), 70)
+        assertIs<StartResult.Rejected>(tooMuch, "above 1200 g nothing kneads")
+        assertEquals(RejectCode.KNEAD_TOO_MUCH, tooMuch.code); assertEquals(1200, tooMuch.value)
+    }
+
     @Test fun longLowTemperatureRunsOnlyWhenSwitchedOnAndWithinTheRule() {
         val c = controller()
         c.feed(rx(weight = 0), 0); c.setEmptyBowlReference(0); c.feed(rx(weight = 1500), 10)

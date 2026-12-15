@@ -60,6 +60,8 @@ class CookScreen(app: AppUi) : Screen(app) {
     private var shownStep = -1
     private var shownRecipe: Recipe? = null
     private var notice: String? = null
+    /** Step index whose heavy-dough notice was shown (-1: none), so it comes once per run of that step. */
+    private var heavyNoticeStep = -1
     private var noticeUntil = 0L
     private var machineHint: String? = null
     private var lastPhase: RecipeRunner.Phase? = null
@@ -542,10 +544,17 @@ class CookScreen(app: AppUi) : Screen(app) {
             Mode.ROAST -> "$heat°C"
             else -> S.modeUnit(step.mode)
         }
+        // heavy dough: tell once, as an info dialog; Start/Stop and everything else keep working under it
+        if (!st.gentleKnead) heavyNoticeStep = -1
+        else if (heavyNoticeStep != st.stepIndex) {
+            heavyNoticeStep = st.stepIndex
+            app.confirm(S.heavyDoughTitle, S.heavyDoughBody, S.heavyDoughOk) {}
+        }
         val f = MachineService.snapshot?.lastFrame
         val bowl = if (f != null && f.temperatureStepC > 0) S.bowlTemp(f.temperatureStepC) else ""
         // the time ran out before the bowl got hot: it keeps heating, and says so
-        ring.sub = st.heatingTo?.let { S.waitingForHeat(it) + (if (bowl.isNotEmpty()) " · $bowl" else "") } ?: bowl
+        ring.sub = st.heatingTo?.let { S.waitingForHeat(it) + (if (bowl.isNotEmpty()) " · $bowl" else "") }
+            ?: if (st.gentleKnead) S.gentleKnead else bowl
         if (st.heatingTo != null) ring.value = "${f?.temperatureStepC?.takeIf { it > 0 } ?: "<37"}°"
         val done = if (st.heatingTo != null) 1f else if (total > 0) (total - left) / total.toFloat() else 0f
         ring.setFraction(done)

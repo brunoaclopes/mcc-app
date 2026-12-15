@@ -94,6 +94,9 @@ class Strings(private val tx: Texts) {
     fun bowlTemp(c: Int) = tx.f("bowlTemp", "c" to c); val bowlBelow37 = tx["bowlBelow37"]
     // stopwatch runs (Manual, time 0:00) and heated steps still heating after their time
     val stopwatch = tx["stopwatch"]; val elapsed = tx["elapsed"]; fun waitingForHeat(c: Int) = tx.f("waitingForHeat", "c" to c)
+    /** Shown under the timer when a kneading step runs in bursts with pauses because the bowl holds a lot of dough. */
+    val gentleKnead = tx["gentleKnead"]
+    val heavyDoughTitle = tx["heavyDoughTitle"]; val heavyDoughBody = tx["heavyDoughBody"]; val heavyDoughOk = tx["heavyDoughOk"]
     // the automatic soup
     val soupTitle = tx["soupTitle"]; val soupSubtitle = tx["soupSubtitle"]; val soupVeg = tx["soupVeg"]; val soupVegHelp = tx["soupVegHelp"]
     val soupKind = tx["soupKind"]; val soupTender = tx["soupTender"]; val soupMixed = tx["soupMixed"]; val soupFirm = tx["soupFirm"]; val soupKindHelp = tx["soupKindHelp"]
